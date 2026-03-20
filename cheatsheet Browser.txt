@@ -1,0 +1,308 @@
+BROWSER
+==========================
+
+??? subframes
+??? how to eliminate JS from critical rendering path? async?
+
+  browser components
+  what is critical rendering path
+  what happens for later renders
+    frames
+  http parsing
+    how DOM constructed
+	4 chars
+	ways of running js
+	load events
+	performance tips
+  css rendering
+    how CSSOM is contructed
+	preformance tips
+  JS and rendering
+    blocking nature
+	performance tips
+  Render/frame tree
+  Layout and Paint phases
+  
+  
+  
+  
+
+--- browser components
+
+  OS bindings - various APIs e.g. to be able to talk through the network through OS
+  
+  Platform ? - OS related stuff /
+  
+  JS VM
+  
+  Rendering stuff - constructs the website from the files
+	
+
+--- rendering flow
+  
+  critical rendering path
+    - sequence happening before we can paint something on a screen
+    -> HTML -> DOM - Network ----> JS |-> Render Tree -> Layout -> Paint -> CSS  -> CSSOM  -
+
+  - in app performance (loop after first paint)
+    - update CSSOM, DOM, run JS (from that part up ^^)
+  	- triggered by:
+  	  - user events (scroll etc)
+	  - js triggering it as well				
+	- can trigger:
+	  - style recalculation
+	  - layout recalculation
+	  - paint update
+	  
+  - performance and frames
+    - browsers try to render 60fps - 16ms per frame
+    - frame could include tasks as:
+      - run app code (js)
+      - recalculate styles
+      - recalculate layout
+      - garbage cleanup
+      - paint
+    - if tasks take more than 16ms, that frame is not rendered and browser wait for the next vsync after finish (e.g. render in 32ms)
+						   
+  !! CSS and HTML parsing not necessarily happen in parallel (JS can affect both of them running at the same time)
+
+--- notes
+  Once layout is determined, pixels are painted to the screen.
+
+  Understanding and optimizing the critical rendering path is important to ensure reflows and repaints can happen at 60 frames per second, 
+  to ensure performant user interactions, and to avoid jank.
+
+  A repaint occurs when changes are made to an elements skin that changes visibly, but do not affect its layout.
+  Examples of this include outline, visibility, background, or color. According to Opera, repaint is expensive because 
+  the browser must verify the visibility of all other nodes in the DOM tree.
+
+  A reflow is even more critical to performance because it involves changes that affect the layout of a portion of the page (or the whole page).
+  Examples that cause reflows include: adding or removing content, explicitly or implicitly changing width, height, font-family, font-size and more.
+  reflow includes repaint
+
+  1st paint may be of incomplete dom/styles, maybe without children of elements etc. processes streams, some in parallel, fire when ready/
+
+  many browser frames render block ui Try 
+  https://developer.mozilla.org/en-US/docs/Web/Performance/Critical_rendering_path
+
+  https://csstriggers.com
+  https://web.dev/howbrowserswork/#The_main_flow
+  
+
+
+--- html parsing
+
+  - HTML5 parser constructing DOM
+    - get bytes from network (incrementally arriving and constructing DOM incrementally as well)
+    - create text characters
+    - create tokens (StartTag: p...)
+    - create nodes (span..)
+    - connect to DOM
+	  
+  - DOM is constructed incrementally (fetch part construct part)
+    - not strict (e.g. parser may auto-fill unclosed tags)   
+    
+  - pausable
+    - <script> first gets fetched and executed before continuing as may have an effect on final appearance
+    - <link> <style> may also pause
+    e.g. large while loop (1499999999) may block UI from appearing at all for the time
+	  
+    !! fetching stylesheet not block further parsing and DOM construction (only after it is done it waits for styles to be before actually painting)/
+
+  - uses speculative parsing
+    - parses looks forward (if paused, parser creates another thread and fetches other files from)
+  
+  - async vs defer vs normal script
+    !! defer/async needs src-
+	
+    - normal
+      1 html parse
+      2 script found
+      3 parsing paused
+      4 script fetched
+      5 script executed
+      6 parsing continue
+	  
+    - async
+      1 html parse
+      2 script found
+      3 script fetched (html still parsed in another thread)
+      5 just after script fetched 
+        parsing paused and script executed (really???)
+      6 parsing continue
+	  
+      - good for independent scripts (analytics)
+	!! random script execution time and order as depends on when fetched
+	!! DOMContentLoaded will fire independently from this script so the script might finish after it already fired (missing the event)
+	  
+    - defer
+      1 html parse
+      2 script found
+      3 script fetched (html still parsed in another thread)
+      6 parsing ends
+      7 scripts executred in order of appearance (just before DOMContentLoaded event)
+  
+  - Important events:
+    DOMContentLoaded
+      - initial html fully loaded and parsed (no stylesheets, images, subframes)\
+      - deferred (and module) js loaded and executed
+    load
+      - fully loaded page (with stylesheets and images)
+    readystatechange (on document)
+      - document.readyState (loading state) change
+    loading
+    interactive
+      - finished loading and parsed, but sub-resources still not (images, frames..)
+    complete
+      - all document and sub-resources finished loading
+      - load event will soon fire
+	
+    https://web.dev/critical-rendering-path-analyzing-crp/
+
+  performance
+    - stream the html to the client as DOM is build incrementally, better performance if you give html incrementally as well (google search example)
+    - script at bottom better as likely blocks less of construction of page (defer even better?)
+      - avoid document.write in script (after document has loaded!, as it would overwrite the page, also bad support now and can affect html parser)
+    - only get necessary above the fold resources on first render
+
+
+
+--- css parsing
+
+  - create CSSOM - tree similar to DOM (CSSStyleSheet, CSSRule, Selectors...)
+
+  - fetch all before constructing CSSOM of a stylesheet
+    no incremental construction (cause of cascading nature), even if fetched in different packets
+      
+    !! you need all CSS before actually rendering
+  
+  performance
+    - several separate css files can be faster as CSSOM could be constructed separately for each
+    - inline styles may be faster
+    - loading just needed css for page improves performance
+    - css at top better as if fetches quicker
+    - give css as quick as possible to unblock paint and avoid possible JS waiting on css
+
+
+--- javascript
+
+  - blocks DOM construction (as it can write to html and css, document.write()) and (can block) CSSOM
+    - not async, defer (execution still does but not fetching)
+
+  - performance
+    - some event loop iterations (rendering frames) monitor sent V-Sync signal and browser knows it can pass new data to it
+      browser executes some specific callbacks
+      - animation frame callbacks
+    - resize, scroll events,
+    - CSS animations		
+      - actual rendering of page
+      - ...
+      - when event loop is blocked browser can't do rendering frame stuff
+    - long js blocks UI (when 16ms not enough for frames)
+      !! native events are fired from tasks
+      
+      e.g. 
+       - without setTimeout (with 1 or wrapped in requestAnimationFrame) microtasks would still block color change
+		
+       <script>
+         function clickas() {
+           document.querySelector('span').style.color = 'red';
+      
+           setTimeout(() => {
+             const loopTimes = 900000; 
+
+             const result = Array(loopTimes).fill().reduce((acc, val, i) => { 
+               return acc.then((val) => {        
+                 return val + 1;
+               })
+             }, Promise.resolve(0));
+   
+             result.then(endResult => console.log(endResult));   
+           })
+        }
+        </script>
+        <span onclick="clickas()">red bus</span>
+
+    microtasks
+      - microtask queue is visited each time call stack is emptied
+      - all microtasks in microtask queue run before going to event loop
+      - function lock(){ Promise.resolve().then(lock) } would lock the browser as while(1){}
+      - queueMicrotask - a way to create a microtask manually
+	
+    setTimeout(..., 0)
+      - in new chrome e.g. treated as immediate task in queue (super priority) and can get executed before next animation frame !!
+	
+    setTimeout(..., 1)
+      - treated as delayed task (not immediate as with 0)
+      - browser has time to enter rendering frame before exexcuting (and being possibly blocked) by its callback	  
+	
+    requestAnimationFrame(() => setTimeout(..., 0))
+      - as happens just before rendering frame even immediate timeout will be called after rendering phase
+      - calls cb right before rendering next frame (repaint)
+      - more regular than interval (call again in cb to have interval like behavior)
+      - cb gets DOMHighResTimeStamp as arg
+        - use it to calculate distances as high frame rate screens might otherwise animate too faster
+      - if you go to other browser tab or these calls happen in hidden iframe - calls are paused for performance
+  
+      e.g. register scroll events > put them in queue > requestAnimationFrame ////////
+	
+    nice non blocking calculation e.g.
+      <script>
+        function clickas() {
+          console.time('clickas');
+            
+          document.querySelector('span').style.color = 'red';
+          
+          const loopTimes = 9000000; 
+
+          const loop = (times, resolver) => {
+            if (times === 0) {
+              console.timeEnd('clickas');
+            }
+        
+            // to not exceed max callstack
+            if (times % 7000 === 0) { 
+              return setTimeout(() => {
+                loop(times - 1)
+              })
+            }
+   
+            if (times) {
+              return loop(times - 1);
+            }     
+          }
+
+          loop(loopTimes); 
+        }
+      </script>
+      <span onclick="clickas()">red bus</span>
+
+
+
+--- render/frame tree
+  
+  - combines CSSOM and DOM into several synchronized tree structures:
+    RenderObjects
+      - DOM nodes more or less
+    RenderStyles
+      - Style that applies to a specific DOM element
+    RenderLayers
+      - positions, z-indexes to put in correct way
+    LineBoxes
+      - how to layout text (font size, etc)
+
+  - doesn't include display: none elements
+  e.g.
+    RenderBlock(p)
+      RenderText('quick')
+ 	RenderInline('strong')
+	  RenderText('fox')
+	
+    is more or less <p>quick<strong>fox</strong></p>   
+
+
+  layout phase - positions elements on the screen (absolute, float, etc)
+
+  paint phase - draws visual graphics
+
+

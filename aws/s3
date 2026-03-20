@@ -1,0 +1,8 @@
+Simple Storage Service (S3)
+
+https://aws.amazon.com/s3/?nc2=h_m1
+
+1 arn:aws:iam::419443869999:role/EC2InstanceProfileRole
+2 arn:aws:s3:::reportbucket-419443869999
+
+https://awspolicygen.s3.amazonaws.com/policygen.html - generate policy

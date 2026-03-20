@@ -1,0 +1,1287 @@
+REACT
+==========================
+
+--- reconciliation
+
+  steps:  
+    on first render
+      1. current tree is generated
+      2. rendering env - translates it to DOM operations, prioritizes them
+      3. draws
+      
+    on next lifecycle
+      1. work in progress tree is generated
+      2. diff between current tree and newly generated work in progress tree is calculated (using heuristic O(n) algo)
+      3. rendering env - only diff * is translated to DOM operations and prioritized
+      4. draws (old unmounts, new mounts)
+      5. work in progress tree becomes current tree
+    
+  prioritization
+    to not block UI
+      - repaint happens every (~16ms)
+      - DOM operations are split by priority when they should happen
+      
+    high priority e.g. hover, animations
+      - window.requestAnimationFrame (go for next repaint)
+    low priority
+      - window.requestIdleCallback (wait for browser idle time)
+    
+  when diffing algo rebuilds whole element and it's subtree: *  
+    - type (tag, comp) changed
+    - key changed
+    - parent changed
+    - innerText changed (no siblings for text)**
+    - siblings above changed (e.g. their tag, new appeared, disappeared) and
+      - you have no key
+      - siblings HAD NO condition for not appearing before (in both returns) e.g. {showSibling && <sibling .>}<me>*
+    !redraws whole subtree of changed element
+    
+  when not:
+    - attribute e.g. value changed
+    - siblings bellow changed
+    - ** innerText changed (text has sibling nodes)**
+    - * siblings above HAD condition in both returns (wrapping them not some outer elements)
+
+
+
+--- react elements and components
+
+  Element vs Component
+    - component - a function that accepts inputs and returns ReactNode
+    !!! class components have defaultProps and displayName properties (state and props as instance properties)
+      
+    - element 
+      - a JS object describing DOM node e.g.
+        {
+          type:"h1",
+          key:null,
+          ref:null,
+          props: {
+          children:(3) [...]
+          },
+          _owner:ik {...}
+          $$typeof: Symbol(react.element)
+        }
+      - can be created with JSX, React.createElement, or plain object if matches properties right **
+      - cheap to create (compared to DOM elements)
+      - immutable (attrs and children can't be changed, properties can't be configured, can't be extended, etc)
+        - Object.isFrozen
+
+      !!! $$typeof: Symbol is used to prevent injecting React element as JSON (with exploit in dangerouslySetInnerHTML) when string is expected (from server)/
+        - Symbol is not JSON valid
+        - plain object can be used as React element (React.createElement is not necessary)
+      !!! if creating plain object as React element use Symbol.for("react.element") to search for existing symbol in runtime symbol registry **
+  
+      - React DOM compares element and its children to previous and updates if needed
+      !!! ReactDOM.render also compares diff and not just repaints all if called again
+
+    cloneElement
+      - clone children to wrap them, pass additional props, applying conditions on them
+      - clone React element (+ [add new props], key and ref are preserved if no new are added to config)
+    isValidElement - is this a valid React element?
+    React.Children - helper functions for working with children (map, forEach, count, only, toArray)
+
+
+
+--- jsx
+
+  y
+    - markup and UI logic (event handling, data prepared for display, etc) is COUPLED ANYWAY, why separate it? (templates encourage that by separating tech not concerns)
+    - separate by components (containing both markup and UI logic) which are LOSELY COUPLED
+    
+  - JS syntax extension
+  - produces React elements
+  - babel compile down to React.createElement('h1', {className: 'greeting'}, 'Hello, world!') call
+    
+  - use attributes
+    - "" for string literal
+    - {} for JS expressions
+    - React DOM uses camelCase attribute naming  except aria-, data-
+    
+  - injection attack prevention
+    - React DOM escapes values embedded in JSX by default (converted to a string before being rendered)
+  
+  - writing special chars
+    dynamic value e.g. const = '\u00b7 · &#183;';
+      - safest    - unicode num e.g. \u00b7
+      - ok        - unicode char · directly, but UTF-8 support needed
+      - bad       - html entity e.g. &#183; as escaped twise
+    inline value e.g. <p>\u00b7 · &#183;</p>
+      - ok        - html entity
+      - sometimes - direct character (some reserved)
+      - bad       - unicode num \u00b7
+
+
+
+--- props and state
+
+  difference between props and state
+    - props:
+      - component's inputs (configuration) - object containing JSX attributes and children of parent component (React.createElement args) 
+      - used to communicated with outside components (children)
+      - created outside of a component (not counting defaultProps)
+      - passed into a component
+      - read-only for a component
+    - state:
+      - representation of a component's data in a certain time - snapshot
+      - used to track own changes
+      - created inside of a component
+      - managed within a component
+      - changeable info for a component (private and self controlled)
+    
+  setting state
+    - assign initial state in constructor, class properties, or hooks
+    - don't change directly (for unidirectional data flow, lifecycle) (use setState functions)
+      - setState is called async (and several setState calls may be batched*** together for performance)
+      - setState updates are shallow (in hooks too)
+       
+    !!! hook setState difference from class component
+      - hooks setState update doesn't merge updated fields with old but replace whole value
+      - hooks function * arg in setState has no props passed
+      - current state in hooks is a variable not a property, use function * anyway ****
+
+    setState can get:
+      - object - new state
+      - function * - (upToDateState, upToDateProps) => ({ ... })
+        - if state or props are used to calculate next state, use function as it gives a reliable state (not distorted by batching)
+
+    !!! *** Updates are batched in React Event Handlers (but not in timers or other outside envs)
+      - batching tries to prevent unnecessary renders
+      - batching can cause current state value not being as expected
+        
+        e.g. incrementCount(){ **
+             this.setState({count: this.state.count + 1}) 
+             this.setState({count: this.state.count + 1})
+           }
+       
+          in React Event Handler (batched)
+          
+            with object
+            - update state once (NOT UP TO DATE value - previous overwritten by last one before while batching)
+            - render once
+            
+            with function * 
+            - update state twice
+            - render once
+          
+          outside React Event Handler e.g. timeout - no batching by default
+          
+            with object
+            - update state twice (up to date value in class but not hooks****)
+            - render twice            
+            
+            with function *
+            - update state twice (up to date value)      
+            - render twice
+        
+    !!! don't wrap useState hook (any hooks) in conditions, loops etc. ordering matters a lot here
+
+
+
+--- lifecycle
+
+  - allows us to control React application in a predictable way
+  - react app data flow is unidirectional and lifecycle events lets organize application control for us to render, update, remove elements, logic.
+  
+  - components have methods that can be overriden
+  - run at specific time in lifecycle (process of apps initial rendering, further updates, and death)
+
+  triggered by
+    - parent rendering !!! (if not overriden shouldComponentUpdate)
+    - initial component build (no - shouldComponentUpdate getSnapshotBeforeUpdate, only - constructor)
+    - props change 
+    - setState - useState useReducer
+    - forceUpdate (no - shouldComponentUpdate)
+    - ReactDOM.render (same as forceUpdate on root)
+ 
+    !!! <16.4 
+      setState and forceUpdate won't trigger
+      getDerivedStateFromProps
+    
+  phases
+    render phase        
+      - pure, no side effects      
+      - pausable, restartable, abortable by React
+    
+    precommit phase
+      - can read the DOM
+      
+    commit phase
+      - work with DOM
+      - side effects
+      - schedule updates
+      
+      
+      
+--- Hooks lifecycle alternatives
+  
+  - https://reactjs.org/docs/hooks-faq.html#how-do-lifecycle-methods-correspond-to-hooks
+
+  constructor - no need
+   
+  getDerivedStateFromProps - (rarely when really needed e.g. transition) conditional set state in the body (render)
+
+  shouldComponentUpdate - memo
+  
+  render - the function body
+      
+  componentDidMount, componentDidUpdate, componentWillUnmount - useEffect hook can express all combinations of these
+
+  NOT YET IMPLEMENTED
+    getSnapshotBeforeUpdate
+    componentDidCatch 
+    getDerivedStateFromError
+  
+
+
+--- keys
+
+  - help identify which elements changed/added/removed
+  - keys not passed to components
+  - use the values from objects themselves is the best practice for keys
+  !! index as key is a bad practice (unless the list is static)
+
+  - sorting, removing, adding items change values, but not key-value dependent pairs
+    e.g. removing a middle item? last item gets deleted (as that index is gone), other items (bellow) get's new values
+  - to see that -> uncontrolled input in item (defaultValue) will stay, also you can see that the last item is unmounted, not others
+  
+  
+  
+--- refs
+
+  createRef vs useRef
+    createRef  - creates new ref always (used often in constructor in class)
+    useRef     - returns same ref after initial render
+    
+  useRef
+
+    like state - persist between renders
+    unlike state - ref doesn't fire lifecycle
+
+    what - object with current property
+
+    when
+      - need persist values but not use lifecycle
+      - mostly reference DOM elements
+        - focus, text select, media playback...
+        - trigger animations
+        - integrate with 3rd party DOM libs
+      - store previous state value
+      - save a timeout, request or some other resource happening away
+      - could be used to take child components methods e.g. this.inputRef.current.resetEmailForNewUser
+    when not?
+      - update values of inputs with someref.current.value = ... - use state, lifecycle
+    
+    !!! ref attribute on JSX can take a function with arg being referenced element 
+      - when component mounts calls with element
+      - when unmounts calls with null
+
+  forwardRef
+    - helps exposing some DOM element (or custom object with useImperativeHandle) to a parent ()
+    - a prop can also take ref (more props, possibly not as clear API, some recommend)
+	- useImperativeHandle(ref, () => ({ someThing: innerRef.something})) + ref={innerRef} - can be used to expose custom API
+    - often used:
+      - for dumb reusable components (e.g. buttons) that may use focus, animations 
+      - in hoc that needs to be able to pass ref and not swallow it
+    e.g. forwardRef((props, ref) => <div ref={ref}
+      
+    !!! using this is breaking in libs (what ref means change for components this way)
+    !!! conditionally using forwardRef is also risky
+ 
+  Notes
+    - used to persist data between renders
+    - mostly to reference DOM elements
+	
+    - ref attribute takes any object (if it has "current" no WARNING will be logged either)
+    e.g.
+      let outsideOfCompRef = {};
+      <p ref={outsideOfCompRef}> will assign p DOM element to the variable
+		
+    state as well works
+
+   - in ref setter function you usually use element and assign it to some variable (returning nothing)
+     e.g.
+       <p ref={e => {ref.current = e;}}>
+			 
+       same as <p ref={ref}>
+
+   - ref attribute can be given to
+     DOM elements
+     class Components
+       - to call their method ref.current.methodInClassWithRefAttr()
+	  
+     not function components - cause they have no instances (forwardRef + useImperativeHandle could help)
+
+    - how to pass to createElement (class only)
+        React.createElement(PC, { text: 'ttt', ref });
+
+
+--- forms + DOM
+
+  DOM html forms
+    default submit browses to a new page
+    various inputs maintain state (uncontrolled by react)
+    
+  React
+    single source of truth with controlled components (keeping input values in state)
+      - u have the value (and pass around)
+      - <input value={null} or undefined makes it EDITABLE and UNCONTROLLABLE
+    - <input type="file" />
+      - React uncontrolled component (DOM File API used in html and React//)
+    - handle several inputs with event.target.name <input name="isGoing"  this.setState({[name]: value});
+  
+  diff
+    - textarea in React use value attr                 - html child is value
+    - select in React use 'value' on self for selected - html use selected attr on <option>
+      - easier control
+      !!! multiple={true} and value['someval'] - can be used to select several in React
+  
+  in React events you can't return false to preventDefault (as in html)
+  
+  React DOM elements
+  - For perf and browser comp implements browser independent system
+  - DOM attrs should be camelCase, except aria-, data-
+  - supports all standard/custom DOM attrs, exceptions (differences):
+    checked (radio, checkbox) for controlled
+      defaultChecked - uncontrolled equivalent first mount checked
+    value (input, select, textare) also/ controlled value
+      defaultValue - first mount default equivalent
+    className
+    dangerouslySetInnerHTML={__html: '...'} is innerHTML - XSS danger
+    htmlFor is for (labels)
+    onChange - now every change not on lose focus change etc
+    selected - now value on select
+    style - use object (not auto prefixed btw) camelCase, vendor prefixes CapitalLetter except ms, px appended to most numbers
+    
+    suppressContentEditableWarning - contentEditable when having children usually get warning (so ignores it)
+    suppressHydrationWarning - SSR Client mismatch warning supress
+
+
+
+--- composition vs inheritance
+
+  - getting functionality by containing other (objects/instances of other classes/) rather than inheriting for code reuse/polymorphism
+  - React creators recommend from their experience is better
+    
+  how
+    - use props/children (it's enough to customize components with that)
+    - move out and import non UI functionality from separate JS files
+  
+  - examples
+    - containers that don't have predefined children (Sidebar, Dialog, Navigation)
+      <FancyBorder><h1 className="Dialog-title">             - children
+      <FancyBorder right={<h1>Dial                           - special prop
+        
+    - specialized components
+      const WelcomeDialog = () => <Dialog title="Welcome"    - render generic component with some props set
+
+  compound components
+    - several components working together to solve a thing
+      e.g. in html - select + options instead of select with internal options
+      e.g. Menu (shared state) MenuItem, MenuButton, MenuList use it (e.g. using context or cloning children in parent and passing additional props)
+
+  compound component hooks
+    - custom hook combines several other custom hooks
+    e.g. useForm uses useValidation, useSubmission, useReset, etc
+
+
+--- portal
+
+  y
+    render children to DOM node outside of parents DOM hierarchy
+      - often when child needs to overcome parents positional restrictions (overflow: hidden, z-index)
+      - e.g. dialogs, tooltips https://codepen.io/gaearon/pen/yzMaBd?editors=0010
+
+    works as normal React comp child in other ways e.g.
+      - has context
+      - events work
+      - bubbling event e.g. can catch childs uncaught click even if it is inside another root container
+      - etc
+
+  how
+    ReactDOM.createPortal(child, container)
+
+    e.g.
+      <div>
+        <h2>TextBoxWithPortal</h2>
+        <p>{text}</p>
+        {createPortal(<p>{text}</p>, document.querySelector('.outside-app'))}
+       </div>
+	
+    !!! might be important to manage focus e.g. this.something.current.focus();
+
+
+
+--- render props
+
+  y
+    code reuse
+    - components are main for that but
+    - shared encapsulated state/bahaviour
+	
+  alternatives
+    HOC
+    hooks
+	
+  what
+    - a prop (often named "render")
+    - pass a function
+
+    !!! PureComponent (Child) might update always as function in passed as prop.
+      - avoid redefining it
+      - use Component for Child
+
+    e.g.
+      const ParentRP = ({ render }) => render({ fromParent: 'someStateOrSomething'});
+
+      const Child = ({ fromParent }) => <div>{fromParent}</div>;
+
+      const App = () => <ParentRP render={shareThese => <Child {...shareThese} />} />;
+
+      --- using children
+      const ParentRP = ({ children }) => children({ fromParent: 'someStateOrSomething'});
+			
+      const App = () => <ParentRP>{({ fromParent }) => <Child fromParent={fromParent} />}</ParentRP>;
+
+      --- HOC alternative
+        const withHOC = Component => props => {
+          return <Component {...props} fromParent='someStateOrSomething' />;
+        };
+
+      const Child = ({ fromParent, regularProp }) => <div>{fromParent}{regularProp}</div>;
+      const PrepedChild = withHOC(Child);
+
+      const App = () => <PrepedChild regularProp="regularProp" />;
+
+
+
+--- fragments
+
+  - adding multiple elements to DOM from a component without wrapping them in a single elements
+  !!! similar to arrays, but array warn for emitting a key
+  
+  - to not create additional DOM elements. e.g. no need to wrap table cells
+  !!! also returning an array works
+  
+  e.g.
+    <React.Fragment> - can have keys e.g. to map collection of Fragments to put textnodes without DOM element in
+    <></>
+
+
+
+--- strict mode
+
+  - detect
+    - legacy unsafe lifecycles
+    - legacy context Api
+    - legacy string refs
+    - depracated findDOMNode usage
+    - returns first child (fragments may have more)
+      - refactoring hazard, parent may be reaching into it ///
+    - unexpected side-effects
+      - doubly invokes most render phase lc methods + setState, useState, useMemo, useReducer
+      !!! rendering phase concurrent mode (not default yet) breaks rendering phase into pieces (pausing, resuming) to avoid blocking browser
+
+  - not render visible UI
+  - activates rules for descendants (DEV only)
+  - <React.StrictMode><descendants /></..
+
+  !!! setState, useMemo, useCallback render phase!!! //
+
+
+
+--- lazy, Suspense
+
+  separates component to a separate bundle and loads it on demand (when needs to be rendered)
+    - less heavy main bundle
+    - extra bundles loaded later on
+    - uses dynamic imports
+    
+    const LazyComponent = React.lazy(() => import('./LazyComponent'));
+    <MyErrorBoundary>
+      <React.Suspense fallback={<div>Loading</div>}>
+        <LazyComponent ....
+
+  !!!
+    - often wrapped by error boundary (network errors)
+    - Suspense can wrap several lazy components (but ALL inner components are not visible while fallback is used)
+    - if imported not dynamically ELSEWHERE as well - no lazy loading, just normal bundle
+      - supports default exports atm (use intermediate reexport files if want named exports or await module with named exports)
+    
+  common
+    - routes e.g.
+      const Home = lazy(() => import('./routes/Home'));
+      const About = lazy(() => import('./routes/About'));
+
+      <Suspense fallback={<div>Loading...</div>}>
+        <Switch>
+          <Route exact path="/" component={Home}/>
+          <Route path="/about" component={About}/>
+
+
+
+--- hooks
+
+  y
+    - problematic to reuse stateful logic (render props, hoc mess component tree structure)
+    - components might become complex
+  
+    lifecycle methods do unrelated stuff, hooks allows splitting such functionality to several functions, moving out
+    - classes suck
+    - more confusing
+    - minify worse
+    - more boilerplate
+    - need to create instance, bind handlers (performance)
+    - internal optimizations are more difficult
+    - function comp problem of passing callback breaking of shouldComponentUpdate solved
+      - useCallback..
+      - useMemo can memo children from re-render
+      - useReducer + context
+        const [todos, dispatch] = useReducer(todosReducer);
+        return <TodosDispatch.Provider value={dispatch}>
+  
+  what
+    - a function that lets you hook into react lifecycle/state
+    - don't work in class components
+	  
+  how
+    - pass a second arg array of what changes trigger hook
+    - restrictions:
+      - call only from React function component (no random function) or custom hook
+      - call only top level (no loops, conditions, nested funcs etc)
+      - preserve hook order (as that's how values provided by them are known)
+  
+  custom hooks
+    - isolate stateful logic (state won't be shared, and even can be reused in the same component)
+
+    !!! should start with "use" (for testing tools to be able to find hook misuse inside)
+      - may call other hooks
+      - args may be any
+      - return may be anything/nothing
+
+  useEffect
+    - a place to do side-effects in a function component
+    - combine ComponentDidMount, ComponentDidUpdate, ComponentWillUnmount in a single API (less repetition)
+
+    !!! deferred by React to after browser has painted (no need to overoptimize)
+ 
+    !!! returned function runs on every re-render with changed dependencies (and unmount) with old values
+      - allowing to cleanup from previous hook e.g. if prop change triggers a new subscription
+      - skip by passing [] as a second arg (works on both inner and returned functions)
+  
+  useLayoutEffect
+    - similar to useEffect but fires before repaint
+    - perform the layout measurements before the browser repaints 
+    - measure if tooltip content fits before rendering it (user doesn't see the initial badly positioned tooltip)
+    e.g. 
+      useLayoutEffect(() =>
+        const { height } = ref.current.getBoundingClientRect();
+        setTooltipHeight(height);
+      }, []);
+      
+  useMemo
+    y - when state change all function (component) runs from top to bottom (including various slow functions)
+
+    what - memoization - caches value (no need to compute it again)
+        
+    when
+      - for performance optimizations
+      - when function you call is real slow
+		  
+      e.g. const doubledNumber = useMemo(() => doubleANumber(number), [number]); 
+        - only when number change doubleANumber runs, otherwise memoised value is returned
+
+      - referential equality check is needed
+		
+      e.g. isDarkTheme const style = useMemo(() => { background: dark ? 'black' : 'white }, [isDarkTheme])
+        - without memo style would be different object every render and useEffect(.., [style]) would fire every change
+		
+      - expensive child re-rendering
+      e.g. const child1 = useMemo(() => <Child1 a={a} />, [a]);
+					 
+      !!! always make that it would work without useMemo as React might make it re-run sometimes
+          if need guarantee to run only once e.g. lazy load expensive objects, try:
+        - initial state 
+	      bad - useState(createRows(props.count))             - run each render
+	      good - useState(() => createRows(props.count))      - createRows run once only
+        - initial ref value
+	      bad - useRef(new IntersectionObserver(onIntersect)) - run each render
+	      good 
+		    const ref = useRef(null);
+	        function getObserver() {
+	          if (ref.current === null) {
+	            ref.current = new IntersectionObserver(onIntersect);
+	          }
+	          return ref.current;
+	        }
+				  
+    when not
+      - for every regular function
+      - some performance and memory overhead as you 
+        - call useMemo every render
+        - store memoized value in memory
+      - maybe some side effects needed even though input did not change? ///
+		
+  useCallback
+    like useMemo but returns a function itself - not its return value
+  
+    e.g. const incrementItems = useCallback((inc) => items.map(item => item.something + inc), [items]);
+    
+    when
+      - mostly referential equality check is needed
+        - you need argument (useMemo only gives you value)
+        - want to avoid function recreation e.g. passing a function as a prop (not to rerender child component every time)
+      - possibly rarely slow function creation
+      
+    !!! useCallback set as ref calls its callback with referenced element as an argument
+
+
+ 
+--- error boundaries
+
+  what
+    - a component that
+      - catches JS errors in child comp subtree
+      - logs it
+      - shows fallback UI
+    - introduces in React 16
+
+  y
+    - errors in components caused other errors and messed up React internal state resulting in:
+      - cryptic errors
+      - no good way to recover if something crashes
+
+  how
+    catches errors in lifecycle methods (including constructor and render) in all comp sub tree
+    
+    doesn't catch
+      - event handlers
+      - async code e.g. requestAnimationFrame, setTimeout, fetch
+        - no need as not happening during rendering (react still knows what to display)
+        - use try catch/catch
+      - SSR
+      - errors thrown in the boundary itself (not its children)
+
+    class ErrorBoundary
+      this.state = { hasError: false };
+      
+      static getDerivedStateFromError()  {
+        return { hasError: true };
+      
+      componentDidCatch(error, info) {
+        // this.setState({ hasError: true }); // works still but soon be depr, use getDerivedStateFromError to handle fallback rendering
+        logErrorToMyService(error, info);
+
+      render() {
+        if (this.state.hasError) return <h1>Something went wrong.</h1>
+        return this.props.children;
+      
+      !!! can only be class
+      
+      <ErrorBoundary><MyWidget /></ErrorBoundary>
+  
+  best placed in
+    - individual widgets (to not crash rest of app)
+    - top level route components e.g. over React.Suspense (if failed to load lazy component, fallback will work!)
+  
+  tips
+    - usually declared only one and reuse
+    - test with child throw new Error('I crashed!');
+    - babel plugin for dev error readability (stack, file) babel-plugin-transform-react-jsx-source
+    
+  !!! error no caught by boundary unmounts all react tree (as of React 16) for safety!!!
+    - catching means having componentDidCatch
+  
+  !!! React 15 had unstable_handleError method which was renamed// to error boudnaries
+		
+
+
+--- event handling
+
+  react events diff from html
+    - return false no preventDefault
+    - function passed not function call in a string to an element
+    - event listener provided in initial render (no need for addEventListener)
+
+
+
+--- context
+
+  y - pass data down the tree without manually passing props on each step
+
+  when - share global tree data (authenticated user, theme, locale)		
+  why not - component reuse are more difficult
+
+  alternatives
+    - composition (pass a component itself that needs props deep down with them already applied)
+    e.g.
+      function Page(props) { ...
+	    <Link href={user.permalink}>
+	      <Avatar user={user} size={props.avatarSize} />
+    	</Link>
+      );
+				  
+  how
+    const MyContext = React.createContext('default val');
+    - default value is used when there are no matching Providers
+    - you can set up a display name for devtools e.g. MyContext.displayName = 'MyDisplayName';
+		
+    Provide
+      <MyContext.Provider value="not default val">
+      - components read value from closest Provider
+	  - Providers can be nested
+
+    Consume
+      MyClass.contextType = MyContext;
+      - use outside of class definition
+      
+      ---			
+      static contextType = MyContext;
+      
+      this.context - holds the value
+		
+      ---
+      <MyContext.Consumer>{value => <SomeConsumer...
+
+      ---
+      useContext(MyContext)
+		
+      !!!
+        context Providers value prop change, consumer updates (render)
+	    - overcomes shouldComponentUpdate, memo
+	    - Object.is comparison (obj references)
+	    !!! value={{something: 'something'}} might cause rerender. Solution might be value={this.state.value}
+
+      !!! ok to set toggleTheme in context as empty function and then in provider set it to change outer Providers value (saved as state of the wrapping component)
+      !!! several contexts consumed need to nest nodes (for fast context rerendering)
+      e.g  
+        <ThemeContext.Consumer>
+	      {theme => (
+	        <UserContext.Consumer>
+	          {user => (
+      !!! might be useful to create render prop component if two contexts are used together often
+
+
+
+--- debugging
+
+  debugging rendering    
+    https://github.com/welldone-software/why-did-you-render#tracking-components
+
+    1 npm install @welldone-software/why-did-you-render --save-dev
+      - development env i.e. "serve": "NODE_ENV=development webpack serve",
+      
+    2 babel
+      presets: [
+            [
+            '@babel/preset-react',
+            {
+              runtime: 'automatic',
+              development: process.env.NODE_ENV === 'development',
+              importSource: '@welldone-software/why-did-you-render',
+            },
+            ],
+          ],
+          
+    3 wdyr.js
+      import React from 'react';
+
+      if (process.env.NODE_ENV === 'development') {
+        const whyDidYouRender = require('@welldone-software/why-did-you-render');
+        whyDidYouRender(React, {
+        trackAllPureComponents: true,
+        });
+      }
+
+    4 index.js
+      import './wdyr';
+
+    5 BigListPureComponent.whyDidYouRender = true
+  
+
+
+--- ReactDOM API
+
+  - DOM related methods to get outside of React
+
+  render(element, container[, callback])
+    - render React Element to DOM
+    - return null or component reference (if class !! legacy, use callback ref for that, as async render in future)
+    - callback called on render and updates
+    - hydrating servered-rendered container deprecated, use hydrate
+
+    !!! if React El. previously rendered in container - update on it, mutate DOM only when necessary (diffing algo)
+			
+  hydrate(element, container[, callback])
+    - as render but
+    - user to hydrate DOM element rendered by ReactDOMServer
+			
+    !!! rendered content expected to be identical in SSR and client
+    - dev mode warns
+    - treat as bugs mismatches
+    - some mismatches patched up (text content) /
+    - for single element suppressHydrationWarning={true} can silence warnings
+    - intentional mismatch? componentDidMount set this.state.isClient to mismatch on second render (slower)
+
+  unmountComponentAtNode(container)
+    - ^^ & cleanup state, even handlers
+    - return true (if unmounted) false (nothing to unmount)
+		
+  findDOMNode(component)
+    - deprecated in strict, USE Refs
+    - if component mounted return corresponding DOM element (first in fragment), text node (if string returned), null if null/false
+			
+    !!! only class components
+
+  createPortal ^^^
+		
+
+
+--- ReactDOMServer API
+
+  - lets render to static markup
+
+  renderToString(element)
+    - return html string
+    - render element to html
+    - send with initial request for
+      - allow search engine to crawl the site
+      - faster page loads
+
+    !!! hydrate on element already having this html will preserve it, only attach event handlers
+    !!! renderToString on server + hydrate on client
+
+    * works in browser as well
+
+  renderToStaticMarkup(element)
+    - as ^^ but no react internal attributes e.g. data-reactroot
+    - only use if client not
+
+    * works in browser as well us/e React// (so .. only for simple static page generators)
+
+  renderToNodeStream(element)
+    - as renderToString but returns Readable Stream that output html string
+
+  renderToStaticNodeStream(element)
+    - as renderToStaticMarkup but returns Readable Stream that output html string
+
+
+
+--- react security
+  
+  1 use default JSX data binding protection
+    jsx text escaped, props like style too (html attrs no!)
+
+  2 avoid/sanitize/use proper API - for user-provided/unsafe data set as html
+    - dangerous html
+    - ref, findDOMNode + innerHtml
+    - innerText ok
+    - whole props object
+    - set prop by prop better //
+    e.g. json from backend that end up in props e.g. for styles, but has dangeroushtml exploit
+
+  3 filter dynamic URLs (href, src, iframe) to avoid :javascript :data
+    - parsed = new URL(url); ['https:', 'http:'].includes(parsed.protocol)
+
+  4 keep server-sent data sane
+    - SSR ReactDOMServer (renderToString, renderToStaticMarkup) escapes, don't concat unsanitized data to it
+    - escape (<>chars) server-sent JSON used on window e.g. initialState, config when serializing - serialize-javascript
+      e.g. problem! HTML parser finds <script> - executes!
+	  <body>
+	    <script>
+	      const res = JSON.parse('{"a":"b</script><script>alert('1');</script>a"}')
+	      window.added = res;
+	    </script>
+	  </body>
+
+  5 update vulnerable deps (e.g. snyk)
+
+  6 lint unsecure code (also deps - node_modules) e.g. eslint-config-react-security
+
+    Sanitize (remove script, onclick, onerror, etc)
+    - DOMPurify
+    - SSR - DOMPurify need DOM (enable jsdom or use isomorphic-dompurify)
+    - create a component for all such dangerous sanitized html
+    !! look for good values don't filter bad (good practice/)
+
+
+
+--- design patterns
+
+  Render Props vs FaaC - difference name of the prop
+  polymorphic component - render different component/html-element depending on props (often component passed as prop)
+  
+  -- useImperativeHandle + forwardRef
+    - customize ref a child exposes to parent
+    e.g.
+      const Input = forwardRef(function MyInput(props, ref) {
+        const localRef = useRef();
+        useImperativeHandle(ref, () => ({ something: localRef.something
+  
+     
+  -- useReducer
+
+    import React, { useReducer } from 'react';
+
+    const initialArg = {
+      type: {
+        value: 'cat'
+      }
+    }
+
+    function reducer(state, action) {
+       if (action.type === 'type') {
+         return {
+           ...state,
+          type: {
+            ...state.type,
+            value: action.value
+          }
+         }
+      }
+    }
+
+    export function App(props) {
+      const [state, dispatch] = useReducer(reducer, initialArg);
+
+      function handleClick() {
+        dispatch({ type: 'type', value: 'dog' });
+      }
+
+      console.log(state);
+
+      return (
+        <div className='App'>
+          <button onClick={handleClick}>dog</button>
+        </div>
+      );
+    }
+
+  -- context hooks (e.g. auth)
+  
+    import { useState, createContext, useContext } from "react";
+
+    interface IAnimalsContext {}
+
+    const AnimalsContext = createContext<IAnimalsContext>(null);
+
+    export const AnimalsProvider = ({ children }) => {
+      const animalsContextValue = {};
+
+      return (
+        <AnimalsContext.Provider value={animalsContextValue}>
+          {children}
+       </AnimalsContext.Provider>
+      );
+    };
+
+    export const useAnimals = () => useContext(AnimalsContext);
+
+
+
+--- arguments of methods
+
+  no
+    UNSAFE_componentWillMount
+    render
+    componentDidMount			
+    componentWillUnmount
+		
+  props
+    constructor
+	
+  prevProps, prevState
+    getSnapshotBeforeUpdate
+    componentDidUpdate + snapshot
+		
+  nextProps
+    + prevState
+    static getDerivedStateFromProps 
+    + nextContext
+    UNSAFE_componentWillReceiveProps 
+    + nextState nextContext
+    shouldComponentUpdate 
+    UNSAFE_componentWillUpdate
+	
+  error
+    static getDerivedStateFromError 
+     + errorInfo componentDidCatch
+
+--- returned values of methods
+
+  void
+    UNSAFE_componentWillReceiveProps
+    UNSAFE_componentWillMount
+    UNSAFE_componentWillUpdate
+    componentDidMount
+    componentDidUpdate
+    componentWillUnmount
+    componentDidCatch			
+      
+  React.ReactNode
+    render
+		
+  boolean
+    shouldComponentUpdate
+			
+  Partial<S> | null;
+    static getDerivedStateFromProps
+    static getDerivedStateFromError 
+		
+  SS | null;
+    getSnapshotBeforeUpdate
+		
+  instance of class
+    constructor
+
+
+
+--- class lifecycle methods
+  	
+    render(): React.ReactNode:
+      - required (only)
+      - must be pure (not modify state, same input/same result, no direct interaction with a browser)
+      1 examine state and props
+      2 return 
+		- type ReactNode = ReactChild | ReactFragment | ReactPortal | boolean | null | undefined;
+        React element
+        array/fragment (multiple elements)
+        null/Boolean (for something && ..) (won't render anything, even true)
+        string/number - DOM text nodes
+    
+      !!! shouldComponentUpdate if false no render
+    
+	
+    constructor(props: Readonly<P> | P);
+      - before mounted
+      - super(props) must be called or this.props undefined
+      - used:
+        init state (no setState (noop), but directly (only))
+        bind event handlers to an instance
+      - not used
+        side-effect i.e. subscribtions
+        // use props for initial state (no updates with further props unless reset with diff key) (maybe use but call props defaultSomething, initialSomething)
+
+
+    componentDidMount(): void
+      - immediately aften component mount (inserted into the tree)
+      - can use
+        initializations that require DOM nodes
+        setState (2 renders but before browser screen update, if need to measure DOM size, position i.e. modal/tooltip. You already have DOM state)
+          offsetHeight was in first render though user did not see the first content
+        set subscriptions
+        load data from remote endpoint
+  
+  
+    componentDidUpdate?(prevProps: Readonly<P>, prevState: Readonly<S>, snapshot?: SS): void;
+      - immediately after update occurs
+      - use
+        network requests when depends on prop changes (compare props)
+        setState (must be conditioned to not cause infinite loop + extra render, might check props instead)
+      - gets snapshot returned by getSnapshotBeforeUpdate
+      
+      !!! shouldComponentUpdate if false no componentDidUpdate
+      
+	  
+    componentWillUnmount(): void;
+      - immediately before component is unmounted and destroyed
+      - use
+        clean up timers
+        cancel subscribtions
+        cancel network requests
+      
+	  
+    shouldComponentUpdate(nextProps: Readonly<P>, nextState: Readonly<S>, nextContext: any): boolean
+      - setState or props change but you don't want to render (or UNSAFE_componentWillUpdate() and further lifecycle events)
+        compare nextProps/State with current
+        return false
+      - default returns true
+      
+      !!! does not prevent children from rendering when their state change (props won't change obviously/)
+      
+      - use
+        for performance optimization only (preffer PureComponent though) - not derived data conditionality
+        
+        !!! deep comparison checks. JSON.stringify harm performance here
+      
+      !!! should not be used in PureComponent (as it shallowly compares ///)
+      
+      !!! legacy context was also possible to use nextContext
+      
+      PureComponent
+        diff from Component - implements shouldComponentUpdate with !!!shallow state/props comparison (also skips for children obvio)
+          - shallow - state.a === newstate.a ... if setState( list: [...oldlist] ) too deep !
+        
+        diff from memo (memo is function comp equivalent - shallow compares)
+          - memo render same with same PROPS only (skip rendering, use last result)
+          - memo gets custom compare function as an arg (which return true for equal!)
+		  !!! if memo has useContext, useState re-render will be triggered
+        
+          !! render does not mean DOM updates (VDOM diff comparison safeguards against expensive repaints as well, also deep (non-default memo) prop comparison is expensive)
+          
+        y
+          avoids extra renders sometimes
+        
+        use
+          avoid rendering when props/state not changed (i.e. parent rendered)
+          - list items (won't rerender if list updates but item with key stays put)
+        
+        not use
+          - need a custom shouldComponentUpdate behaviour
+          - not same result rendered with same props and state (ever?)
+  
+  
+    static getDerivedStateFromProps(nextProps: Readonly<P>, prevState: S) => Partial<S> | null;
+      y
+        rarely and only when internal state depends on props that change over time (often there are better alternatives)
+          i.e. get scroll direction to state from currentRow in props and nextProps https://reactjs.org/blog/2018/03/27/update-on-async-rendering.html#updating-state-based-on-props
+        
+        introduced to replace UNSAFE_componentWillReceiveProps(nextProps)
+          - internal React issues related to other features
+          - no unnecessary setState call needed (return it/null)
+          - static
+            - discourages impurities and asynchronicity
+              - prevents unsafe instance property access
+              - which also discourages async calls as they often need them
+              
+            ------------------------- ***
+            async code bad till componentDidMount as:
+              React runs its own lifecycle and it might tamper with it
+                - possible harm to internal optimizations
+                - internal behavior might break your code i.e. getDerivedStateFromProps called several times (no harm if it is pure, but bad if has side-effects)
+                  !!! happened before (componentWillMount was at least planned to fire several times)
+                - if (when) render would be asynchronous for optimization (depending on how it works) mid flow side-effects might be off/unpredictable
+                
+              flow:
+                1 ReactDOM.render calls react.createElement()
+                2 it calls new ClassElement(props) constructor (return instance)
+                3 ClassElement.getDerivedStateFromProps(props) call
+                4 instance.render() call
+                5 synchronous VirtualDOM diffing, real DOM updates (single browser thread)
+                  - no hooks to tap into this
+                6 componentDidMount
+              
+              As flow finished it is safest to put your async/side-effects at the end
+            -------------------------
+                              
+          - triggered by forceUpdate, setState, and constructor 16.4>= (no only props change)
+            
+          !!! legacy lc methods can't be used with this one present
+        
+      problems
+        Encourages breaking SINGLE SOURCE OF TRUTH
+          - mixing of controlled (prop is passed from parent only) and uncontrolled (has internal state) data
+            
+          mixed control
+            - set initial state using props
+            - further updates come from both setState and prop updates
+            
+          bad update conditions
+            - unconditionally update state from props (even when not necessary and may break the app)
+            - or use bad conditions
+                                            
+            both https://codesandbox.io/s/mz2lnkjkrx 
+                              
+      solutions
+      
+        fundamental
+          - pick 1 component to own data as source of truth !!!
+        
+        reset state on props change (updating state depending on props change)
+          solution 1 (controlled)
+            - remove state from the child mixing stuff. use props, the state of the parent.
+            
+          solution 2 (uncontrolled + key)
+            - set initial state from props i.e. defaultEmail. further updates use setState only.
+            - add a key to force updates where needed (using appropriate id) 
+                        
+          solution 3 (mixed still, meh)
+            - use right condition in getDerivedStateFromProps i.e. id and not email https://codesandbox.io/s/rjyvp7l3rq?file=/UncontrolledEmailInput.js)
+          
+        avoid recomputations (on props change)
+          instead of comparing and updating in getDerivedStateFromProps, sometimes you could use:
+            - PureComponent
+            - memo
+            - memoization applied to internal variables in the instance, i.e. using some helper like "memoize-one"
+        
+        side effect                   
+          - componentDidUpdate 
+            !!! as side-effects are async often, render would be needed anyway and this avoids problems of interfering with lifecycle flow and possible repetitions of call        
+                                 
+  
+    UNSAFE_componentWillReceiveProps(nextProps: Readonly<P>, nextContext: any): void;
+      what
+        - called before rendered component receives new props
+      
+      y not?
+        - check getDerivedStateFromProps problems and y it replaced it
+        
+      alternatives
+        - getDerivedStateFromProps + same as getDerivedStateFromProps
+           
+		   
+    UNSAFE_componentWillMount(): void
+      what
+        - called before render
+        - setState synchronous call won't trigger an extra render !!!
+        - called on server rendering (the only lc method)
+		- works with forceUpdate
+      
+      problem
+        often missused to fetch (initial state) data
+          - won't trigger an update before render and has problems related to asynchronous code in lc flow ***
+          - as is called on server render, it might be called several times      
+      
+      alternatives
+        - for initializing state      - constructor
+        - side-effects, subscriptions - componentDidMount
+
+
+    UNSAFE_componentWillUpdate(nextProps: Readonly<P>, nextState: Readonly<S>, nextContext: any): void;
+      what
+        - called before render
+        - avoid triggerring component update here (e.g. setState)
+		- works with forceUpdate
+        
+      problem
+        often missused for component update  e.g. setState which
+          - won't update state before render (even though it is called before) CONFUSING
+          - but will trigger another run and update it there !!!
+        
+      alternatives
+        - componentDidUpdate
+        - read DOM - getSnapshotBeforeUpdate
+      
+	  
+    getSnapshotBeforeUpdate(prevProps: Readonly<P>, prevState: Readonly<S>): SS | null;
+      what
+        - after render, before output is commmited (i.e. to DOM)
+        - args prevProps, prevState
+        - return snapshot value or null
+          !value goes to componentDidUpdate
+      
+      y
+        - to capture DOM info (i.e. scroll position) before it changes
+		  
+  
+    static GetDerivedStateFromError<P, S> = (error: any) => Partial<S> | null;
+	  what
+        - rendered phase, no side effects! (before getDerivedStateFromProps)
+        - invoked when descendant comp throws
+        - return value to update state
+
+	  when?
+	    - return state to trigger fallback
+		
+    componentDidCatch?(error: Error, errorInfo: ErrorInfo): void
+      what
+        - commit phase, side-effects
+        - invoked when descendant comp throws
+	  
+  	    !!! setState for fallback will be soon deprecated
+        ! componentDidCatch in prod errors won't bubble up (ancestor err handlers e.g. window.onerror won't receive if caught here) in dev it will!
+
+	  when?
+        - log errors
+        - side effects
+

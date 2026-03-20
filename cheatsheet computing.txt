@@ -1,0 +1,51 @@
+famous computers and why they were good
+----------------
+
+  eniac
+    - 1945
+    - first gen purpose programmable electronic digital computer
+    - used vacum tubes
+	- to calculate artillery stuff
+
+  sol-20
+  
+  altair 8800
+  
+  
+electronic devices
+-------------------
+
+  processor
+    - holds 2 bilion transistors in smartphone
+  
+  microprocessor
+
+  transistor (vacum tubes)
+    y
+	  - can act as switch depending on external voltage applied
+        - switching positive to negative to allow positive/negative el charge to conduct or not, enabling binary decision making
+	  - can amplify weak signal
+	
+	w
+	  - can handle certain voltage
+	  - common configuration - emitter, base, collector
+	
+    discovery
+	  - createa active circuit elements out of semiconductors
+	  - momentarily violate equilibrium (especially at surfaces) in semiconductors (and/or impore compounds?) and create extra holes (electronless) and/or electrons
+	    - + magnetic field = natural resonant system ala pendulum
+	    - introducing impurities allow conductivity control
+	  - silicone, germanium important ones/
+  
+      NPN transistor
+	
+  diode
+    - semiconductor doped on one side as N another as P type
+	  > some electrons migrate from one to another and so charges + - becomes in the meeting point preventing more migration
+	- adding a "battery" + - to diodes same + - will widen the gap, no conductivity, but + to - from battery to diode sides will enable to overcome the gap and fill the holes
+  
+  oscillator
+  
+  blue box
+  
+  

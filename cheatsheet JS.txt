@@ -1,0 +1,682 @@
+TODO
+  - monad
+  - mixin
+  
+
+JavaScript
+==========================
+
+--- scope
+
+  JS is compiled
+    1. (lexing/tokenizing) code split into small particles (tokens/) /
+    2. (parsing) tree is generated from them (optimize) /
+    3. executable code created from it (optimize) /
+			
+    !!! eval and with cheat lexical scope (and optimizations)
+		
+  2 types of scope in programming
+    - lexical (used in JS) - determined on how code defined
+    - dynamic (rare in programming) - determined how code is executed
+	
+  2 types in JS
+    - global (variables reachable everywhere)
+    - local (function body, wrapping let/const in {}, catch block)
+			
+  nesting rules
+    - first most inner scope
+
+  variables, hoisting
+    const (can't be reassigned)
+    let	- not hoisted, can use block scope {}
+    var	- hoisted 
+    !!! function definitions are hoisted above var and with their values
+			
+	
+	
+--- DOM, BOM
+
+  window
+    .document
+      .innerWidth
+      .resizeTo(outerWidth, outerHeight)
+      .screen
+        .width
+      .location
+        .href - returns URL
+        .hostname
+      .history
+        .back
+        .forward()
+      .navigator - browser data, OS
+
+  document
+    .domain - gets domain name
+    .URL - gives complete page URL (like location.href, but can't be set)
+    .title - page title
+					
+  Node
+    .appendChild
+    .append
+    .insertBefore
+    .nextSibling + insertBefore
+    .cloneNode
+    .removeChild
+    .parentNode
+    .previousSibling
+    .textContent (doesn't oay attention to the style)
+		
+  Element
+    .classList
+      .add
+      .remove
+      .contains
+    .setAttribute
+    .id
+    .style
+    .className
+    .innerText
+    .innerHTML (pays attentiont to the style, Node.textContent better performance - only text no html)
+    .remove
+    .children			
+    .previousElementSibling
+    .lastChild 
+    .lastElementChild
+	
+	
+	
+--- this
+
+  !!! function inside a function IS ANOTHER CALL WITH OWN RULES
+
+  general rules:
+    1 () =>                       // outer scope, can't bind can't call with new
+    2 new Something *
+    3 bind 
+    4 this provided as argument in helper function i.e. forEach, map *
+    5 call, apply *
+    6 call site is container in an object *
+    7 other:
+      global execution context    // global object
+      function no strict          // global object
+      function strict             // undefined * (but arrow function takes outer context!!!)
+			
+  DOM with these rules applied
+    onclick='this.style.color="red"'>                       // button is this (rule 6) as in addEventListener
+    onclick='someFunc()'                                    // window         (rule 7)
+    onclick='(() => console.log(this) )()'                  // button         (rule 1)
+    onclick='(function(){console.log(this)})()'             // window         (rule 7)
+    onclick='(function(item){console.log(item)})(this)'     // button         (rule 6)
+
+  setTimeout *
+  setInterval
+    - execution context differs from function that has been passed to it 
+    e.g. setTimeout(obj.foo, 0); // this won't be obj but global obj by default
+    - can't pass thisArg to setTimeout with call
+    e.g. setTimeout.call(myArray, myArray.myMethod, 2.0*1000);   // invocation error
+    - new and forEach etc. needs a call and setTimeout takes a definition
+    - this defaults to window if inside no other rules applied (even in strict)
+
+    can:
+      - bind function
+      - wrap function (can also be arrow func)
+      e.g. setTimeout(function(){obj.foo()}, 2.0*1000);        // obj is this
+      - arrow works as expected but
+
+  Bounding class methods
+    bound event handlers if on class /////
+    - in constructor
+    - use class-properties for event handlers !!!binds!
+    - use arrow function in a cb i.e. onClick={() => this.handleClick()}
+    !!! creates new cb in each rerender (np if not passed as prop to lower components as would trigger rerender)
+
+
+
+--- prototype inheritance
+		
+  // class Animal {
+  //   constructor(name) {
+  //     this.name = name;
+  //   }
+  
+  //   speak() {
+  //     console.log('name', this.name);
+  //   }
+  // }
+
+  // class Dog extends Animal {
+  //   speak() {
+  //     console.log(`woof ${this.name}`);
+  //   }
+  // }
+
+  function Animal(name) {
+    this.name = name;
+  }
+  Animal.prototype.speak = function() {
+    console.log('name', this.name);
+  }
+
+  function Dog(name) {
+    Animal.call(this, name);
+  };
+
+  // 1
+  Dog.prototype = Object.create(Animal.prototype);
+  Dog.prototype.constructor = Dog;
+  // Object.defineProperty(Dog.prototype, 'constructor', {
+  //  value: Dog,
+  //  enumerable: false,
+  //  writable: true,
+  //})
+
+  // or 2
+  // Object.setPrototypeOf(Dog.prototype, Animal.prototype)
+
+  // or 3
+  // Dog.prototype = new Animal();
+
+  Dog.prototype.speak = function() {
+    console.log(`woof ${this.name}`);
+  }
+
+  const dog = new Dog('Kukas');
+
+  console.log(dog);
+  dog.speak();
+
+  //   e.g. Animal { this.name = .. }
+
+  // HOW IT WORKS:
+  //   Animal.prototype                is animal.__proto__
+  //   Animal.prototype.constructor    is Animal
+  //   animal.__proto__.constructor    is Animal
+
+  //   extends vs Object.create...
+
+  // GUIDELINES:
+  //   Animal                          is constructor in class (define init properties)
+  //   set Animal.prototype.someFunc   normal class functions  (define methods)
+  //                                     if in constructor they end up on final instance
+  //   Animal.someFunc                 static class functions
+
+  //   inheriting Dog should call      Animal.call(this, [name]);
+  //   Dog.prototype should be and object inheriting from Animal.prototype
+  //                              - faster but overwrites Dog.__proto__.constructor (possibly slow if using second arg propertiesObject)
+  //                                   Dog.prototype = Object.create(Animal.prototype);
+  // 
+  //                                   to fix constructor
+  //                                     Object.defineProperty(Dog.prototype, 'constructor', {
+  //                                       value: Dog,
+  //                                       enumerable: false,
+  //                                       writable: true,
+  //                                     })
+  //
+  //                                   we don't use new Dog.prototype = Animal() to not invoke Animal constructor
+  //                              - bad - calls constructor... fast though and legacy friendly - constructor property won't stay as well as new object has no
+  //									 Dog.prototype = new Animal(); 
+  //                              - worst expensive (hurts optimizations) but constructors stay
+  //                                   Object.setPrototypeOf(Dog.prototype, Animal.prototype)
+
+  // super in child class
+  //   no constructor? - use default constructor that calls it with args
+  //   constructor     - call super(someArgs) before using this or ReferenceError
+  //         
+  //   super can also be used in static methods i.e. static dogSpeak() { super.animalSpeak() } (both static fns)
+
+  !!! create Reflect.construct example
+	
+	
+	
+--- class
+
+  properties and methods
+    default works
+      static p = 1;
+      static log()
+      log()
+    with class-properties
+      instanceProperty = "bork";   // ends up on Class instance itself not on its proto
+      boundFunction = () => ...    // same as ^^ also BOUND to instance even if call etc (if static this is undefined)
+
+
+
+--- bubbling capturing
+  
+  how
+    addEventListener(.., .., true || { capture: true} )
+    - set capture true TO FIRE BEFORE ANY CHILDREN !!! ADDS PRIORITY
+    !!! bubbling default
+		
+  Example
+    <style>
+      .outer {
+        height: 100px;
+        width: 100px;
+        background: red;
+      } 
+      .inner {
+        height: 50px;
+        width: 50px;
+        background: purple;
+      }
+    </style>
+
+    <div class="outer">
+      <div class="inner"></div>
+    </div>
+		  
+    <script>
+      window.addEventListener('click', () => console.log('window'), true);
+      document.querySelector('.outer').addEventListener('click', () => {
+        console.log('outer');
+      }, true);
+      document.querySelector('.inner').addEventListener('click', () => {
+        console.log('inner');
+      });
+    </script>
+
+  capturing phase
+    <html> 1st (check if such an event is registered, fire)
+    <body> 2nd
+    ... up to the DIRECT PARENT OF the element with an event registered
+
+  target phase
+    - check if target element has registered event handler, fire
+    - bubble: true ? propagate to parent up to <html>
+
+  bubbling phase (DEFAULT)
+    <DIRECT PARENT OF the element with and event registered 1st
+    <one parent up
+    ... <html>
+		
+    !!! window, document event listeners are even higher in the hierarchy than html
+		
+  preventing
+    event.stopPropagation()
+    - run first handler, but no bubbling
+    - add to child to avoid parents event e.g. mousemove
+				
+    !!! if ancestor capture, still fires !
+		
+    css pointer-events: none;
+
+
+
+--- RegExp
+
+  How to create?
+    new RegExp(/[ao+]/, 'gi')
+    new RegExp('[ao+]', 'gi')
+    /[ao+]/gi;
+
+  Methods for manipulation
+    String.prototype
+
+  used with RegExp:
+    .search(regexp)                                           - indexOfFirstOccurence | -1
+    .match(regexp)                                            - array of matches (without g only 1 but more detailed, groups etc) | null
+    .matchAll(regexpWithG)                                    - iterator of matches (arrays like in match but detailed)
+    .replace(regexpOrSubstr, newSubstrOrReplacerFunc)         - new string
+    .replaceAll(regexpWithGOrSubstr, newSubstrOrReplacerFunc) - new string (call regexp msut use g is the difference)
+
+  used with string:
+    .indexOf(searchValue, fromIndex) - indexOfFirstOccurence | -1
+					
+  RegExp			
+    .split
+    .test(str)                                                - is where a match (str has regEx)?
+    .exec
+					
+  special characters
+    ^ - beginning of a string
+      - INSIDE character set means NOT
+    $ - end of a string
+
+    . - any character (not line terminator)
+      - INSIDE character class just a literal dot, OR with \
+    \ - turns off character (pass them through) or creates classes (i.e. digits)
+    \s - space, tab, newline
+    \d - digits, \D - not digits
+    \w - digits, characters or underscore, /W negation of that 
+    \- - dash
+    \t - tab
+    \n or \r\n - newline
+    \b - word boundary (beginning or end of it)
+    | - or i.e. /a|o/
+
+    after character or set:
+      + - one or more - finds more than one character in succession)
+      ? - zero or one
+      * - zero or more
+
+    [ao] - CHARACTER SET (one of the characters)
+    [a-z] [m-n] - range of characters
+    [0-9] [5-6] - range of numbers		
+    {2} - find two, {2,} - at least two, {2,5} - find two to five 
+
+    (a|b) - GROUPS (nested rules)
+      ?<username> - user to name group i.e. (?<username>^[a-zA-Z.]{3,20})
+      ?:          - used to not capture group in matches i.e. /(?:ab)(?:cd)(ef)/
+
+      ?= - character followed by another character only i.e. a(?=b)
+      ?! - character NOT followed by another character i.e. a(!=b)
+      ?<= - character preceded by another character i.e. (?<=a)b
+      ?<! - character NOT preceded by another character i.e. (?<!a)b
+
+  modifiers
+    g - global (all matches in a whole string)
+    i - case insensitive
+    m - multiline (treats every line as a new string i.e. treats first word of every line with ^ as first in RegExp)
+
+
+--- modules
+  
+  shaking
+    - remove dead (unused) code detected by analysing import/export statements
+    - done by module bundlers (e.g. webpack)
+
+  static import
+    - follows same-origin policy
+    - can use named, default, namespace imports
+    e.g.
+      <script type="module" src="./exportSomething.js"></script>
+      <script type="module" src="./importSomething.js"></script>
+	
+  dynamic import()
+    - load module async (evaluated on need)
+    - returns promise that fulfills to module namespace object
+    pros
+      - doesn't load possibly not needed code (performance optimization)
+      - allows importing module which doesn't exist at the beginning
+      - allows dynamic import specifier string
+      - allows conditional side-effects (from import)
+      - can be used in non-module env e.g. regular script
+    cons
+      - analysis tools might not work
+      - might not tree shake
+
+  ESM differences from CommonJS
+    - file extensions needed
+    - absolute paths when importing must be full
+    - modules are described at the top (not talking about dynamic imports)
+    - no conditional imports * 
+    - no dynamicly generated module identifiers *
+    - allows static dependency tree analysis (tree shaking etc)
+    - ESM imports are constants (read-only live binds values) CommonJS shallow copy exported object
+    - run in strict mode
+    - some CommonJS references are not defined
+    - __filename, __dirname, require, module
+    - possible recreations in Tips also module.meta.url provide file url
+    - cache (and modules) is not exposes and not mutable
+    - this is undefined (in CommonJS references exports)
+    - ESM can import CommonJS modules (as default or with module.createRequire function), CommonJS can't import ESM modules
+    - ESM can't import JSON as modules (with module.createRequire can), CommonJS can
+
+
+--- objects
+
+  comparing js objects
+    object
+      typeof object (or function if needed)
+      !== null
+
+    array
+      Array.isArray good
+
+
+--- useful
+
+  Nullish coalescing operator (??)
+    - left side null|undefined return right, else left
+    - good to keep other falsy values as truthy
+		
+  Promise.allSettled
+    - Promise.all - needs all fulfilled, allSettled - either fulfilled or rejected work (settled)
+
+  Proxy
+    - intercept object actions (get property, deleteProperty, etc)
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Proxy/Proxy
+    e.g. 
+      const handler = { get(target, prop, receiver) { ...
+      const proxy = new Proxy(object, handler);
+    - vs getter/setter 
+    - Proxy can work with any property (getter - specific property)
+    - Proxy can handle more actions (deleting, new calls, etc)
+
+    Reflect
+      - same methods as a Proxy handler
+      - used mostly in Proxy handlers (to do default behavior)
+      e.g. const p = new Proxy({}, { deleteProperty(targetObject, property) {
+        console.log("somethind custom");
+        return Reflect.deleteProperty(targetObject, property);
+      }};
+      !! not constructor (no new)
+
+
+
+--- Date
+
+  native
+  date fns - popular
+  dayjs - light
+
+  - date libs are useful for date arithmetic, comparing dates, readability
+
+
+
+--- Web APIs
+
+  URLSearchParams
+    - to work with URL query string
+    - can iterate with for...of
+    e.g. for (let [key, val] of new URLSearchParams(window.location.search))
+    - window.location.search - holds query string
+    - also returned by URL.searchParams property
+
+
+
+--- HTML
+
+  data attributes data-*
+    - to extend html elements allowing to store data on them
+    - JS
+      - getAttribute
+      - element.dataset (returns DOMStringMap)
+    - CSS
+      - attribute selectors e.g. div[data-name="Juozas"] { ... }
+      - with attr() e.g. div::before { content: attr(data-name); }
+    !! for invisible content, as data-* may not accessible, indexed
+
+
+
+--- link rel resource hints
+
+  - improve site loading by setting resource priority
+		  
+  prioritize domains
+    preconnect 
+      - establish early connection (before sending requests) dns-prefetch + TLS negotion, TCP handshake
+      - better than dns-prefetch mostly, but less supported
+      ?? fonts need crossorigin?
+    dns-prefetch 
+      - if many dns lookups in site might be good
+
+  prioritize resource
+    prefetch
+      - low priority, improve subsequent page loading (e.g. use during auth)
+    preload
+      - force resource download (not a hint really)
+      - you know you'll need it soon, good for critical rendering path not easily discoverable (fonts, css, critical JS)
+      - needs extra attributes as (content type), crossorigin (some like fonts) or might double fetch (determine if in cache, priority, etc)
+
+  entire page
+    prerender
+      - prerender next possible navigation page (similar to prefetch)
+			
+  problems
+    - might increase data consumption, harm performance - loading unused resources...
+    - preload may override browser priorities
+
+  !! use for a reason
+
+
+
+--- working with binary numbers
+
+  !! in JS bits are converted to 32-bit integer before bitwise operations e.g. 5 is 00000000000000000000000000000101 *1g*
+  !! negative binary numbers
+    - negative starts with 1, positive with 0
+    - digits are inverted e.g. 1111 is -1, 1110 is -2 (starts with -1)
+    - JS toString(2) just adds minus symbol to positive value e.g. -11 is -3
+
+  number.toString(2)
+    - get binary from integer
+	
+  parseInt(binaryNumStr, 2);
+    - get intreger from binary string
+	  	  
+  &
+    - comparing two binary numbers, if 1 in both in the same place, 1 in resulting binary number, otherwise 0
+    e.g. const binNumA = parseInt('10', 2);
+         const binNumB = parseInt('01', 2);
+
+        const binaryString = binNumA & binNumB; // 0 cause no 1 in both same location
+
+  | - compare and keep 1 if 1 is in any of the binary numbers at the same location
+
+  ^ - XOR - only one of the compared location numbers is 1
+
+  ! - NOT - inverts digits e.g. ...0001 becomes ...1110 (so also negative) *1g*
+	  
+  <<
+    - shift left
+    - shift all bits to left by amountInDec (add 0 to shiften places, shifted over 32 in JS - fall off, 32 place if 1 means negative here)
+    - e.g. const binNumA = parseInt('1', 2);
+           const amountInDec = 7;
+
+           const binaryString = binNumA << binNumB; // 10000000
+
+  >> - shift right (fills shiften places with left-most bit value e.g. 1 in negative num)
+
+  >>> - unsigned right shift (fills shifted places with 0)
+
+
+
+Computing
+==========================
+	
+--- encoding
+  
+  Base64 - encode a binary data to text (e.g. to transfer data over network, embed assets like images in html)
+
+  UTF 
+    - character encoding (for computer to be able to understand what character is what binary value)
+    - UTF-8 - minimum 1 byte (8bits), but could be more depending on a character
+
+  URL encoding
+    - format to send text over internet in URLs
+    - only ASCII can be used AND some chars are reserved (space ! * ' ( ) ; : @ & = + $ , / ? % # [ ]) and need to be encoded (- _ . ~ are not reserved)
+    e.g. comma is %2C space is + or %20 pipe is %7C (formula - %..)
+
+
+
+--- hashing algorithms, functions (passwords)
+  
+  hash
+    - produced by hashing algorithm
+    - unique signature for some binary values (e.g. to hide initial data like password)
+    should be
+      - deterministic         - same data, same algo, same result
+      - asymetric             - one way (no way to decrypt)
+      - unique                - produce unique value for each data (not collide)
+      - volatily random       - a small change in input change result significantly
+      - fast but not too fast - for sensitive info e.g. passwords SHA too fast, easier to brute force
+	
+  salt
+    - a value to add to password before hashing to improve security (rainbox table now has to include that hashed value to be useful)
+    
+  bad
+    - global salt same for all passwords
+
+  better
+    - a salt per password which is added to hash to remember
+    - no problem - no need for secret salt, forces attacker to run pre-imaging attack per password and not per all
+	
+  rainbox tables
+    - set of hashed values from stolen/common passwords/words
+
+  best for password hashing
+    argon2
+      - nice newer hashing function
+      - can configure how much RAM takes, CPU time, hash length, how many threads needed in parallel to run the algo
+    bcrypt
+      - often recommended for web even over argon2 (industry standard older hashing function)
+      - auto adds random salt, creates it with configurable rounds (12 nice?) slowing down creation - attacker must go through that each guess
+      - memory hard to a point (use both CPU and GPU)
+    scrypt
+      - nice newer function
+      - maybe good (not battle tested) possible memory hardness concern, but resilient to GPU attacks
+
+  avoid for passwords
+    pbkdf2
+      - no memory hardness (uses CPU, so GPU can work these fast)
+    SHA family
+      - fast to calculate = fast to brute-force (e.g. SHA-512)
+    MD5
+      - especially (can collide sometimes)
+	
+	
+	
+--- shim
+
+  why
+    - support old api in new env or vice versa
+    - run software on diff platform
+		  
+  what
+    - lib that incerpects API calls and changes behaviour somehow
+	
+	
+	
+--- glossary
+
+  assembly lang - machine dependent lang (vary by processor architecture and OS)
+
+  assembler - converts assembly lang to machine code
+
+  compiler - translates high level lang code to lower level
+  
+  interpreter - translate + run high level lang each statement/line one by one
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

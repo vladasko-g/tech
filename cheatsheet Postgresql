@@ -1,0 +1,455 @@
+POSTGRES
+==========================
+  
+  --- core
+        
+    RDBMS - manage data stored in relations (table)
+            
+    - uses client/server model
+    - can communicate over TCP/IP connection
+    - multiple connections from clients - each on a new fork (process) - no intervention from original postgres process
+         
+    schema
+      - blueprint for db tables
+      - within db (one db can have several)
+
+    postmaster - server, initial process that manages other processes (starts postgres process)
+     
+    postgres session have cooperating processes:
+      - postgres - backend process (perform actions, execute sql queries, transactions, manage file, accept connections, etc)
+      - client   - mostly developed by people - text or graphic app, web server, etc)   
+
+    postgres db - for users, utilities, third party apps
+    
+    superuser
+      - postgres (commonly, may default init as OS user)
+      - bypass access control except login 
+    
+    connect to postgres server
+      - UDS Unix Domain Socket  - only from same machine - config unix_socket_permissions, etc
+      - TCP/IP Socket           - remote access e.g. pgAdmin or app server is different
+          
+    -- designing db
+     
+      - tables:
+        - real world objects
+        - linking tables (many-to-many)
+      
+      - no to redundant data
+      - atomic fields (no table in a table)
+      - avoid fields that would commonly be empty (maybe another table for them?)
+      - many-to-many commonly table with foreign keys of both
+  
+    -- syntax
+  
+      - not case sensitive (unless identifiers double quoted)
+      - -- comment
+      - single quoted ' for constant values
+      
+      
+  --- config, files
+    
+    pg_hba.conf      - host-based access (user name, database, source IP), auth methods via TCP/IP
+    postgresql.conf
+      - db config (connection limit, logging, performance, etc)
+      - validate/ $postgres -C /var/lib/postgresql/data/postgresql.conf -c config-file=/var/lib/postgresql/data/postgresql.conf 
+    pg_log           - logs
+    
+    /usr/share/postgresql/16/extension/ - available extensions
+    
+    env variables
+      - $PG_DATA /var/lib/postgresql/data
+  
+  
+  -- cli outside psql
+  
+    $createuser <name>                     - create user
+    $dropuser <name>                       - drop user
+  
+    $createdb <database_name>              - create db
+    $dropdb <database_name>                - drop db
+  
+    $psql -U <username>                    - connect to server (default db is username)
+      -d dbName
+      -h localhost
+      -p 5432
+      -W password
+      !! if prompt has # - superuser
+      
+      
+      
+  -- cli psql
+  
+    $pg_ctl                                - command-line tool for postgres management (start server, restart, etc)
+  
+    $SELECT version();                     - version
+    $SELECT current_user;                  - current user
+    $SELECT pg_reload_conf();              - reload config  
+                                         
+    $\c <database_name>                    - connect to db
+    $\q                                    - quit
+
+    $\l                                    - list dbs
+    $\du                                   - list roles
+    $\du+ <role>                           - list role privileges, etc
+    $\dt                                   - list tables 
+    $\z <table_name>                       - view table permissions
+    $\d <table_name>                       - describe table 
+    $\dn                                   - list schemas
+    $\dn+ <schema_name>                    - view schema permissions
+    
+    $\i                                    - read (commands/) from file e.g. basic.sql
+
+       
+  --- recipes
+  
+    view - named query that can be used as table in other queries
+  
+    foreign key - link establishing constrainting connection between two tables
+    referential integrity - RDBMS ensure consistent relationship between tables e.g. foreign key don't match, no insertion
+  
+    inheritance - concept from OODB (capitals inherit from cities) - select UNION not good for updating!!
+
+    aggregate functions - single result from multiple rows e.g. count, sum, avg, max, min
+  
+    window functions 
+      - result for each row from multiple rows
+      - windowF(args) OVER ...
+        OVER - how rows are split of for processing
+        PARTITION BY - divide into groups of same value (without - default to whole table), rank(), ...
+      - if filtered by e.g. WHERE - value doesn't reach windows function, to filter after - use sub-query select
+      - for several window functions use WINDOW (to avoid error-prone windowing behaviour)
+      window frame  - set of rows for each row, some functions can only act on this (default - all rows, ORDER BY - only same val or up rows)
+    
+    join 
+      - access multiple tables (also multiple instances of same table)  
+      - inner join - returns only match on both tables (default e.g. after WHERE/)
+      - outer join - returns all rows from one table and matching from other (left, right, full)
+      - cross join - combine (not match) - combines every with every, not fill in a bunch of nulls on not matches like in full join
+        
+    information_schema
+      - metadata about a db (tables, columns, views)
+      - not a real schema (a virtual auto-created one)
+      .tables
+      .table_constraints
+  
+    pg_catalog
+      - schema catalog tables and views e.g. roles
+      - some catalogs are shared among db cluster
+      - https://www.postgresql.org/docs/current/catalogs-overview.html
+      .pg_database
+      .pg_roles
+      .pg_auth_members
+      .pg_depend
+      .pg_extension
+      
+      .pg_tables
+      .pg_namespace
+      .pg_class
+      .pg_proc
+    
+    CREATE DATABASE db_name;                                          - create db   
+    CREATE SCHEMA <schema_name>;                                      - create schema
+    CREATE VIEW myview AS SELECT ...                                  - create view
+    
+    CREATE TABLE ( cn SERIAL PRIMARY KEY, ... );                     - create table  
+      ( city varchar(80) references cities(name) )                    - foreign key (reference)
+    CREATE TABLE capitals ( state char(2) ) INHERITS (cities);        - create table with inheritance
+    ALTER TABLE cars ADD color VARCHAR(255);                          - add column to table
+    ALTER COLUMN year TYPE VARCHAR(4);                                - change table column type
+    ALTER TABLE cars DROP COLUMN color;                               - drop table column
+    DROP TABLE tn;                                                    - drop table
+  
+    INSERT INTO tn VALUES ('cval', ...);                              - insert row
+    INSERT INTO tn (cn, ...) VALUES ('cval', ...);                    - explicit cols (unordered, omit)
+    COPY tn FROM '/bu/rows.txt' DELIMETER ',';                        - insert from a file (copy)
+    UPDATE tn SET cn='newVal' WHERE cn='cval';                        - update val
+    DELETE FROM tn WHERE cn='cval';                                   - delete (!! no condition deletes all)
+    TRUNCATE TABLE cars                                               - delete all records in table (also delete from without where)
+    
+    SELECT cn FROM tn;                                                - retrieve data
+                   WHERE id IN ('id1', 'id2')
+                   BETWEEN 250000 AND 300000
+    SELECT DISTINCT                                                   - select only different values  
+    SELECT al.cn FROM tn al;                                          - aliases
+    SELECT product_name || unit AS product FROM products;             - concatenate two columns
+    SELECT cn FROM tn WHERE cn1 = 'cval' AND cn2 > 0.0;               - boolean where expression to return truthful
+    SELECT cn FROM tn WHERE city LIKE 'S%';            
+    SELECT cn FROM tn ORDER BY cn;                                    - order by
+    SELECT DISTINCT cn from tn                                        - remove duplicates
+    SELECT cn, (cHigh+cLow)/2 AS avg FROM tn;                         - with expressions
+    
+    SELECT tn.cn FROM tn JOIN tn2 ON tn.cn = tn2.cn;                  - INNER JOIN combine + filter unmatched (more explicit than WHERE)
+    SELECT tn.cn FROM tn LEFT OUTER JOIN tn2 ON tn.cn = tn2.cn;       - LEFT OUTER table output all rows at least once, right only matched (null sub empty) !! no filter
+                                                                        RIGHT OUTER JOIN
+                                                                        FULL OUTER JOIN
+           
+    SELECT max(cn) FROM tn;                                           - aggregate functions e.g. max of all rows
+    SELECT cn, count(*) from tn GROUP BY cn;                          - GROUP BY + aggregate functions - group rows e.g. how many cn val matched
+    SELECT cn, count(*) FROM tn GROUP BY cn HAVING max(cn2) < 40;     - filter after aggregate computation
+    SELECT cn, count(*) FROM tn WHERE cn LIKE 'S%' GROUP BY cn;       - filter before aggregate computation
+    SELECT cn, count(*) FILTER (WHERE cn2 < 45) FROM tn GROUP BY cn;  - filter before aggregate computation (per aggregate)
+    SELECT cn FROM tn WHERE cn2 = (SELECT min(cn2) from tn);          - sub-query
+    
+    SELECT dep, empno, sal, avg(sal) 
+      OVER (PARTITION BY dep ORDER BY sal DESC) FROM empsal;          - window function -average salary of rows with that matching dep e.g. rnd 
+    SELECT sum(sal) OVER w, avg(sal) OVER w FROM empsal
+      WINDOW w AS (PARTITION BY dep ORDER BY sal DESC);               - several window functions
+      
+    BEGIN;                                                            - transaction. savepoint to rollback changes between (actions before the savepoint are saved!) 
+      --- UPDATE ... 
+      SAVEPOINT spname;
+      --- UPDATE ...
+      ROLLBACK TO spname;
+      --- UPDATE ...
+      COMMIT;
+      
+    --
+ 
+    CREATE USER un WITH PASSWORD 'ps';                              - create user
+    ALTER USER un PASSWORD 'ps';                                    - alter user e.g. add password
+    CREATE ROLE name [LOGIN ...];                                   - create role
+    
+    ALTER TABLE <table_name> OWNER TO <new_owner>;
+            
+    GRANT <permission> ON <table_name> TO <role_name>;
+    GRANT USAGE ON SCHEMA public TO api;                            - grant on schema e.g. usage
+    GRANT CREATE ON SCHEMA public TO api;                           - grant create e.g. tables for api
+    GRANT SELECT ON ALL TABLES IN SCHEMA public TO api              - grant on tables e.g. select
+      
+    GRANT role TO un;                                               - grant role
+    GRANT pg_signal_backend TO admin_user;                          - grant predefined role
+    GRANT group_role TO role1, ... ;                                - grant group role
+    GRANT island TO joe WITH INHERIT TRUE, SET FALSE;               - inherit, but can't set/
+      
+    SET ROLE joe;                                                   - use role /
+    RESET ROLE;                                                     - reset role back
+     
+    REVOKE group_role FROM role1, ... ;                             - revoke role
+    REVOKE CONNECT ON DATABASE db1, db3 FROM user1;                 - revoke connect from db
+    REVOKE ALL PRIVILEGES ON DATABASE postgres, maestro FROM api
+   
+    DROP ROLE name;                                                 - auto-revoked memberships (that's it)
+    REASSIGN OWNED                                                  - each db separately
+    DROP OWNED                                                      - drop owned (each db separately) !! no drop dbs or tablespaces !! also removes privileges (common after REASSIGN OWNED)
+      
+    ALTER ROLE dumb NOLOGIN;                                        - alter role
+    
+    - modify with ALTER ROLE e.g. ALTER ROLE davide WITH PASSWORD 'hu8jmn3'; (works next session, immediately default)
+        
+    SELECT * FROM pg_extension;                                     - show extensions
+    CREATE EXTENSION IF NOT EXISTS "uuid-ossp";                     - create extension
+  
+    SELECT * FROM information_schema.tables                         - query information_schema
+      WHERE table_name = 'foreign_tables';
+    SELECT * FROM information_schema.columns                        - get column details
+      WHERE table_name = 'user'
+      AND column_name = 'id';
+    SELECT * FROM pg_catalog.pg_roles;                              - query pg_catalog
+    SELECT * FROM pg_catalog.pg_auth_members;
+        
+    removing roles
+      -- manually reassign if there are exceptions
+      REASSIGN OWNED BY doomed_role TO successor_role;
+      DROP OWNED BY doomed_role;
+      -- repeat the above commands in each database of the cluster
+      DROP ROLE doomed_role;
+
+    creating api:
+      CREATE ROLE api_server WITH LOGIN PASSWORD 'my_password';
+      GRANT CONNECT ON DATABASE demo1 TO api;
+   
+   
+  --- cron job setup
+  
+    CREATE EXTENSION pg_cron; - needs config and restart https://github.com/citusdata/pg_cron
+    SELECT "expiresAt" FROM ref_token WHERE EXTRACT(EPOCH FROM NOW()) * 1000 < "expiresAt";
+
+    SELECT cron.schedule('* * * * *', 'DELETE FROM ref_token WHERE "expiresAt" < EXTRACT(EPOCH FROM NOW()) * 1000' );
+    SELECT cron.schedule('0 10 * * *', 'VACUUM');
+    SELECT * FROM cron.job
+    SELECT cron.unschedule(jobId)
+    
+    e.g. cron job for deleting expires tokens (use unix epoch UTC timestamps in miliseconds) 
+ 
+  --- access privilege inquiry functions
+  
+    SELECT has_database_privilege('api', 'demo1', 'CONNECT');    - CONNECT, CREATE, TEMPORARY, TEMP
+    SELECT has_schema_privilege('api', 'public', 'USAGE');       - USAGE, CREATE
+    SELECT has_table_privilege('api', 'public.user', 'SELECT');
+
+    - https://www.postgresql.org/docs/9.1/functions-info.html
+    
+  
+  --- roles
+
+    role
+      - user or group
+      - global among whole db cluster
+      - can 
+        - own db objects (tables, functions, etc)
+        - assign access privileges to other roles on owned objects
+        - grant membership to another role (like grouping roles) *89
+      
+    predefined roles
+      - for common tasks https://www.postgresql.org/docs/16/predefined-roles.html
+      - can be granted by roles with CREATEROLE privilege
+      
+    role attributes (privileges, interactions)
+      LOGIN
+      SUPERUSER
+      CREATEDB
+      BYPASSRLS
+      CONNECTION LIMIT
+      VALID UNTIL
+      CREATEROLE
+        - no superusers, no REPLICATION users (some minor alterations), no BYPASSRLS - (ADMIN option?)
+        - created role is granted back to non-superuser creator https://www.postgresql.org/docs/current/role-attributes.html
+      REPLICATION - initiate streaming replication ?/ (LOGIN a must)
+               
+    membership *89
+      - members use role privileges by
+        - auto - if INHERIT !! LOGIN, SUPERUSER, CREATEDB, CREATEROLE not inherited
+        - SET ROLE (temp become role in session) - if granted by set
+      !! typically group roles have no LOGIN
+      
+ 
+  --- security
+    
+    tips
+      - allow only UDS connection if app is on the same host / 
+      - don't expose postmaster port (5432) unless u must e.g. firewall TCP traffic
+      - restrict access to config and logs postgresql.conf, pg_hba.conf, pg_log
+      - disallow superuser login /
+      - no shared login credentials
+      - audit (user connections, DDL changes, data changes, data views)
+  
+      - use non-client level auth e.g. kerberos, LDAP/AD
+      - sql injection protection - use parameterized queries
+  
+      !! https://www.enterprisedb.com/sites/default/files/Security-best-practices-2020-final.pdf
+  
+    1 Protect superuser
+      - set password
+      - use less privileged users
+  
+    2 use Role-Based Access Control (RBAC)
+  
+    3 enable SSL
+      - postgresql.conf
+          ssl = on
+          ssl_cert_file = '/path/to/server.crt'
+          ssl_key_file = '/path/to/server.key'
+      - SELECT pg_reload_conf()
+  
+    4 disallow remote connections (set specific)
+      - postgresql.conf
+          listen_addresses = 'localhost'
+      - pg_hba.conf
+          host all all 127.0.0.1/32 md5
+          host all all ::1/128 md5
+      - SELECT pg_reload_conf()
+
+
+  --- docker, pgadmin4
+
+    $podman run -d -p 5432:5432 --name db -e POSTGRES_PASSWORD=pasvordas -e POSTGRES_USER=maestro postgres
+
+    $podman run -p 8081:80 --network=host \
+      -e 'PGADMIN_DEFAULT_EMAIL=vladasko@protonmail.com' \
+      -e 'PGADMIN_DEFAULT_PASSWORD=pasvordas' -e 'PGADMIN_LISTEN_PORT=8080'  \
+      -d --name pgadmin4 dpage/pgadmin4
+    
+
+  --- types
+  
+    char(8)
+    varchar(80)      - string up to 80 chars
+    smallint
+    int
+    real             - single precision float-point numbers
+    double precision
+    date             - date (flexible e.g. '1994-11-27')
+    time
+    timestamp
+    interval
+    point            - coordinates e.g. '(-194.0, 53.0)' (postgres)
+    
+    timestamps - https://dba.stackexchange.com/questions/107475/how-to-best-store-a-timestamp-in-postgresql
+    
+  --- statements, clauses, operators
+  
+    CREATE
+    DROP
+    ALTER
+    GRANT
+    REVOKE
+    SELECT (retrievable data)
+    USAGE (visible data)
+    
+    FROM
+    DISTINCT
+    WHERE                 - select rows before groups and aggregates computed (can't use aggregate functions)
+      AND
+      LIKE                - pattern matching https://www.postgresql.org/docs/current/functions-matching.html
+    HAVING                - select rows after groups and aggregates computed (always containts aggregate functions)
+    FILTER                - like where (but remove only from particular aggregate input)
+    ORDER BY
+    GROUP BY              - group rows based on one or more cols
+    
+    ONLY                  - no inheritance e.g. FROM ONLY cities
+    UNION                 - combine result of several select queries into one
+    
+    JOIN
+      ON
+      OUTER
+      RIGHT 
+      LEFT
+      FULL
+    
+    INSERT INTO           - insert rows
+    UPDATE
+    DELETE
+    COPY                  - insert from file /?
+  
+    LOGIN
+    CONNECT               - allow connect to single db and not server 
+    PASSWORD              - only useful if db connect auth method needs it    
+    INHERIT
+    
+    SERIAL                - auto increment numeric value (equivalent integer NOT NULL DEFAULT nextval('table_name_id_seq'))
+      
+  --- comments
+  
+  how to check granted roles? 
+    pg_auth_members ?
+  how to check all privileges?
+    functions
+  how to check inherited privileges?
+    functions + pg_auth_members?
+  why connect still there?
+    ?? localhost ??
+  how to check if member of another role? (no direct inherit, but through membership inherit/)
+    pg_auth_members ?
+  what are Default Privileges and how to check them?
+    auto-granted to objects on creation
+    depends on object type e.g. table RW - owner, R - public
+    SELECT * FROM pg_default_acl;   ////
+    ALTER DEFAULT PRIVILEGES FOR ROLE your_role IN SCHEMA your_schema GRANT ALL ON TABLES TO your_role;   ////
+
+
+
+DB GENERAL
+==========================
+
+  CAP Theorem
+    - consistency or availability prioritized (network partition - chat disabled or messages go through only for one party? atm don't communicate or allow withrdrawals)
+    - how to resolve conflicting updates? on network partition
+
+  network partition - communication between nodes of distributed systems is disrupted
+
+  sharding - divide larga datasets into smaller chunks (scalability)
+  replication - create multiple copies of db (availability, fault tolerance)
+
+
+

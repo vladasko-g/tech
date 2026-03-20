@@ -1,0 +1,101 @@
+GIT
+==========================
+
+--- useful
+
+  $git branch -m <old-name> <new-name>
+    - rename branch
+
+
+
+--- Specify push/pull destination
+	  
+  $git checkout -b noMaster origin/master
+    - set ref (push/pull destination) to not same name
+
+  $git branch -u origin/master notMaster
+    - ^^
+    - notMaster is optional if checked out
+
+
+
+--- RESET, REVERT
+
+  $git reset HEAD^
+    - move back (good for local)
+
+  $git revert some
+    - create a new commit (good if pushed)
+
+
+
+--- ORIGIN (push/pull/fetch on specified branches)
+
+  $git push origin source:destination
+  $git push origin master
+  $git push origin someBranch
+    - push changes to remote (origin) not important where checked out
+	 
+  !! gut push origin :foo - deletes foo from remote
+
+  $git fetch origin source:destination
+	  
+  $git pull origin foo === git fetch origin foo; git merge o/foo
+
+
+--- INIT
+
+  $git init
+  $git add README.md
+  $git commit -m "first commit"
+  $git branch -M main
+  $git remote add origin git@github.com:vladasko-g/gitplay.git
+    - add remote repo
+    - auto set on clone?
+  $git push -u origin main
+    - -u set branch main to track origin/main
+
+--- REMOTE
+
+  git remote -v - view existing remotes
+
+  git remote set-url origin https://github.com/USERNAME/REPOSITORY.git
+    - change remote url (origin/upstream/etc + new url)
+	  
+  git remote rename origin destination
+
+  git remote rm destination - remove remote
+
+
+--- OTHER
+  
+  $git remote set-url origin git@github.com:User/UserRepo.git - set origin url
+  
+  $git rebase master
+    - master commits go under checked out branch' commits
+    - -i lets reorder, omit some commits (possible alternative to cherry-pick)
+    - --abort
+
+  $git cherry-pick c1 c2 c3
+    - good for taking individual commit if e.g. you have debugging code in other commits
+
+  $git tag tagName commitOrBranchToTag - permanent unmovable marker
+
+  $git describe - show closest tag /
+
+  $git fetch
+    - download (localy update origin/something)
+    - update where origin/something pointed
+    - no merge!
+
+  $git pull - same as git
+
+  $git checkout someBranch^
+    - ^ one commit down
+    - ^2 one commit down another branch
+    - ~3 three commits down
+
+  $git branch -f sourceBranch destinationCommit - force move branch to some commit
+
+  !! git commit on origin/something (local remote branch) will dettach and move head
+

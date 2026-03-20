@@ -1,0 +1,780 @@
+VUE
+==========================
+
+QTODO
+  reactive data shallowness, depth?
+  change on focus lose, not each new char?
+  try custom component v-model
+  wrapping router routes in base component
+  vue mixins and export defualt { mixins: [some VS setup() { return stuff
+  throttle vs debounce
+  mixins, macros
+  renaming modelValues in composition API
+  is it possible to lock reactive data from updating directly not in method
+  dynamic imports gotchas
+  css inset: 0
+  display: grid; place-items: center
+  modal outside click capture only
+    
+  createApp
+  composable (computed can be used inside it)
+  toast root scope of script
+  styles go down to children if html tags
+
+
+
+--- vue core
+
+  differences from react
+    - children can emit events for parents to listen (bi-directional communication)
+    - vue scripts block runs only once
+    - opt-in reactivity /
+
+  VDOM
+    - improves performance
+    - manipulate (inspect, construct, clone) VDOM nodes before rendering to DOM
+    
+  - html elements are represented by html objects
+
+
+  declarative rendering - vue extends html syntax
+  
+  - render function created based on template
+    - return dom node
+    - re-runs when component change (create another virtual node, vue compares with prev) 
+
+  render function
+    - imports h function from Vue (takes h argument in Vue2)
+    - h is called with html type, props (attrs, on, etc), children
+ 
+  3 core modules:
+ 
+    reactivity module
+      - allows creating reactive JS objects that can be watched for changes
+      - code using these objects runs > objects are tracked
+      - reactive object changes > code runs
+    
+    compiler module
+      - take html templates > compile render functions
+      - can happen in runtime, but often happens during build (browser only receives render functions)
+
+    renderer module
+      - code for 3 phases of rendering component to web page
+    
+      render phase - render function is called > return VDOM node
+      mount phase  - takes VDOM node > makes DOM calls to create a page 
+      patch phase  - takes old and new VDOM nodes > compares > updates what is needed
+
+  application flow: QTODO
+    1. compiler changes template html into a render function
+    2. reactive objects initialized
+    3. rendered invoked render function which reference reactive object
+      - watch reactive object for changes
+      - render function returns VDOM node
+    4. mount function is called to create a web page with VDOM node
+    5. any changes to reactive object?
+      - render function invoked
+      - new VDOM node created
+      - old and new VDOM nodes sent to patch function
+      - update web page as needed
+
+
+
+--- directives 
+      
+  v-bind
+    - attribute-binding to dynamic value
+    - : shorthand
+    - null, undefined - attribute removed
+    e.g. v-bind:class="titleClass", :class="titleClass"
+    e.g. :class="{ done: todo.done }"
+    e.g. :disabled="!todoData"
+    e.g. v-bind="objectOfAttrs" - object of attributes
+    e.g. v-bind:[attributeName]="url">
+    e.g.
+      v-bind:src="image
+      :style="{ backgroundColor: variant.color }" or 'background-color'
+
+  !! dynamic args evaluate to string (or null)
+    
+  v-on
+    - event listeners
+    - v-on or @ shorthand e.g. v-on:click="someFunc", @click="someFunc"
+
+    e.g. v-on:click="cart += 1" or "handleClick"
+    e.g. @mouseover="updateImage(image)"   
+      
+    modifiers
+      - post-fixes that bound directive in some way e.g. @submit.prevent modifiers 
+      e.g. @click.prevent @keydown.tab
+
+  v-model
+    - two-way binding syntactic sugar (binds and listens)
+    - v-bind + v-on (value, input) e.g. :value="someName" + @input="someName = $event.target.value"
+    - auto-sync input value to bound state (no need for ev handler)
+  
+    e.g.
+      <form @submit.prevent="onSubmit"
+      
+      <input v-model="name"
+      <textarea v-model="review"
+      <select v-model.number="rating">
+
+      data: { review...etc
+      methods: { onSubmit() { use this.review...etc this.$emit...
+  
+    custom component v-model
+      - gets a prop (modelValue - default name or v-model:newName)
+      - $emit('update:modelValue', something)
+      e.g. <custom-comp v-model="currentTag"
+  
+  v-for
+    - key e.g. filter completed and not completed with uncontrolled checkboxes
+    - loop and pass looped item as prop on same component e.g. <assignments v-for="assignment in assignments :assignment="assignment"
+    e.g. <li v-for="(detail, index) in details" :key="variant.id">{{ detail.color }}</li>
+
+  conditional rendering
+    v-if
+    v-else
+    v-elfe-if="inv <= 10 && inv > 0" 
+    v-show                                   - toggle visibility (display: none)
+    :disabled="!inStock"
+    :class="{ disabledClass: !inStock}"      - appends to other classes
+    :class="[ isActive ? activeClass : '']"
+
+  v-html - innerHTML
+
+  !! functions called in binding expressions should not have any side effects, such as changing data or triggering asynchronous operations as they are called on each component 
+
+
+
+--- reactivity
+
+  reactivity system
+    - vue auto detects state changes, update places relying on that data, re-render the page efficiently updating DOM
+    - is runtime in Vue (no build-step, magical languages)
+    
+    - tracks source of truth (reactive state used during render) and its dependencies 
+    - any ref change - render triggered
+      - detect when property is accessed or mutated
+      - intercept get/set (tracking in getter, triggering in setter)
+      
+    - DOM updates buffered until next tick (one update for many state changes)
+    - nextTick - wait for updates to finish before continuing (DOM manipulation, if watching) e.g. in action
+    
+  reactive state
+    - object that can be subscribed to
+      - implicit subscriber e.g. template (state change - template executes)
+      - explicit subscriber e.g. computed property
+    - it is JS proxy and NOT the original object
+      - interception for tracking and triggering
+      - nested objects also proxies
+    - values are DEEPLY REACTIVE - non-primitive values become reactive proxies (with reactive)
+    - maintain updated values then passing as arg (plain value would copy)
+   
+    shallowRef - opt out of deep reactivity e.g. if inner state is managed by external lib or to avoid observation performance cost
+    
+    declare reactive state
+      - reactive({}) - only works with objects (arrays, Map, Set)
+      - ref - take any value (creates object exposing value prop with it)
+
+  reactive, shallowReactive
+    - for objects, makes object itself reactive (ref wraps inner value in a special object)
+    - limits
+      - can't replace whole object
+      - only object types
+      - destructuring lose reactivity (unless unwrap another object)
+ 
+    !! calling on same object always returns same proxy
+
+  watch
+    - side-effects reactively
+    e.g. watch(count, (newCount) => { ...
+    
+    !! ref someArray.value must mutate if adding (] triggers)
+    !! reactive prop should change
+    
+    ref triggers
+      someArray.value = [...someArray.value, newVal] etc
+    ref no trigger
+      someArray.value.splice(index, 1)
+      someArray.value.push(something)
+      someObject.value[something] = 'val'
+      delete someObject.value[something]
+  
+    reactive trigger
+      delete reactiveData[name];
+      reactiveData[name] = name;
+  
+  watchEffect
+    - subscribe to multiple states (no need to pass first arg, but need to use someRef.value or someReactive.someProp inside)
+    !! runs once before any changes
+
+  computed properties
+    - only update when a dependency change (cache value)
+  
+    computed
+      - ref that computes its value from other reactive sources
+      - caches result, updates when dependencies change
+      e.g. const filteredTodos = computed(() =>  todos.value.filter(({ done }) => !done)
+      
+  QTODO
+  ref unwrapping
+    - const count = ref(0)
+      const state = reactive({ count })
+    - no need for .value to change, access it on state
+    - access/change ref, state synced (like normal property)
+    - change state.count = otherCount - old count is disconnected
+    !! in array, need .value (no unwrap)
+    !! in templates unwrapped if top-level property 
+         e.g. NOT unwrapped const object = { id: ref(1) } {{ object.id + 1 }}
+           OK to destructure
+         e.g. unwrapped {{ object.id }}
+
+  whenDepsChange(update)
+    - invoke update (effect) when dependencies change
+    - track when var is read
+    - update effect subscribe to A0, A1 (deps) - when vars read
+    - A0 assigned new val? subscribed effect re-run
+    
+    !! can't track vars, but object props CAN (getter/setter or proxy interception)
+    
+    - wraps actual effect to know if it is currently active (for track() to know)
+    
+    reactive effect - auto-tracks deps and re-runs when deps change
+      watchEffect
+      computed - uses reactive effect
+ 
+  track - accessed somewhere? (not know that component depends on it) - trigger, component updates
+    dependency graph
+
+  access reactive prop
+    > track() > any currently running effect?
+    > yes - property has Set of subscriber effects we lookup and add the effect 
+    > store subscriptions in global WeakMap<target, Map<key, Set<effect>>> (no Set found? create)
+    > update prop
+    > trigger() > look at subscribers
+    > invoke them all
+
+
+
+--- components
+  
+  local
+    - SFC imported in script setup
+    - only available in the component that registered it
+  
+  global
+    - registered with app.component() method
+    - might be good when used all over the app
+    - build systems can't tree shake (remove) unused components
+    - less explicit dependency relationships between components 
+
+  
+  Single-File Component (SFC, .vue files)
+    - encapsulate logic, styles, markup in a single file
+    - component-scoped CSS
+    - separation of concerns the right way (not files), a way to organize the app
+
+    compiler macros:
+      - special code that is processed by a compiler and converted into something else (string replacement)
+      - SFC compiler supports: defineProps, defineEmits, defineExpose
+
+  Options API
+    - component's logic in options object { data, methods, mounted, etc }
+    - centered around component instance (this), enforces organization, abstracts away reactivity details
+
+    data       
+      - reactive state exposed on this (component's instance)
+      - single source of truth (change value here, not DOM)
+    methods         
+      - mutate state, trigger updates
+    components, props, watch, template...
+    
+    e.g.
+      <script>
+        export default { 
+          template: `
+            /*html*/
+            <div><slot /></div>
+          `,
+          data() {
+            return { cart: 0, product: 'socks', price: 1 }
+          },
+          methods: {
+            addToCard() { this.cart += 1 }
+          },
+          computed: {
+            title() { return this.product + ' ' + this.price }
+          },
+          props: {
+            premium: {
+              type: Boolean,
+              required: true,
+              validator: (val) => {  return true }
+            },
+          },
+          components: {},
+    
+      vueApp.component("product-display", options...
+      <product-display :premium="premium"></product-display>
+
+    !! implemented on top of Composition API
+
+  Composition API
+    - component's logic in imported functions
+    - in SFC usually used with <script setup>
+    - centered around declaring reactive state variables directly in function scope, more flexible
+  
+    use imported functions instead of declaring options
+      - reactivity API - ref, reactive, watch/
+      e.g. 
+        let msg = ref('hello') ... msg.value ... 
+
+        watch(food, () => write(food.value), { deep: true })
+          - deep - watch property changes, worse performance
+  
+      - lifecycle hooks      - onMounted, onUnmounted, etc
+      - dependency injection - provide, inject
+  
+    <script setup>
+      - syntactic sugar for (Composition API + SFC)
+      - setup attribute 
+        - opt-in to composition API in SFC
+        - compiler will apply some transformations
+          - no need to export default object in script with setup function
+          - no need to return reffed values in it
+          - top-level vars directly usable in template // component imports // QTODO
+          - no need to register component (just import it) // QTODO
+      - compiled as component's setup function (script runs not once when imported, but on each instance creation)
+
+    setup-less e.g.
+      <script>
+        export default {
+          setup() { 
+            onMounted(...);
+            return { someValue
+      
+      !! returned data is not reactive (need reactivity API)
+
+  registering components
+    - globally
+    - SFC import in script setup
+    - in options
+      - register used components e.g. components = { 'comp-name': componentOptions, BtnComp
+      - template: <comp-name></comp-name>  
+      
+    !! registered BtnComp may be kebab-cased in template <btn-comp /> also props attributes!
+    
+  ---
+
+  slots
+    - template fragments passed from parent (children)
+    - apply names e.g. <slot name="default" />
+    - longhand (in parent) e.g. 
+        <some-comp>
+          <template v-slot:default>Actual slot data</template>
+        </<some-comp>
+    - # - shorthand for v-slot
+    - conditional rendering - v-if="$slots.slotName"
+    - fallback e.g. <slot>fallback content</slot>
+  
+  props
+    - custom attribute to pass data to a child component
+    - defineProps - props with composition API
+    
+    e.g.
+      const props = defineProps({
+        msg: String,
+        something: {
+          type: String,
+          default: "submit",
+      }),
+      :msg="dynamicVal"
+      msg="inlineVal"        
+
+
+  emit
+    - children communicate with a parent by emitting events (bubble-up)
+    - first arg event name, additional passed as handler args
+    - defineEmits - emits with composition API
+
+    e.g.
+      child (composition API)
+        let emitM = defineEmits(['update:modelValue'])
+        const emit = defineEmits(['add-to-cart'])
+        
+        emit('add-to-cart', 'hello from child')
+      child (options API)
+        <button @click="addToCart">...
+        
+        emits: ['add-to-cart'],
+        methods: { addToCart() { this.$emit('add-to-cart', someVal)
+      parent
+        <product-display @add-to-card="updateCart"
+        <ChildComp @response="msg => childMsg = msg"/>
+        
+        methods: { updateCart() { ...
+
+    !! $event e.g. @change="current = $event"
+
+  src imports
+    - if a component split into multiple files
+    e.g. 
+      <template src="./template.html"></template>
+      <style src="./style.css"></style>
+      <script src="./script.js"></script>
+
+
+
+--- lifecycle
+
+  - allow user's to add custom code during various stages
+
+
+  application flow: QTODO
+    1. compiler changes template html into a render function
+    2. reactive objects initialized
+    3. rendered invoked render function which reference reactive object
+      - watch reactive object for changes
+      - render function returns VDOM node
+    4. mount function is called to create a web page with VDOM node
+    5. any changes to reactive object?
+      - render function invoked
+      - new VDOM node created
+      - old and new VDOM nodes sent to patch function
+      - update web page as needed
+      
+  vue component created
+    - set up data observation
+    - compile template
+    - mount instance to DOM
+    - update DOM on data changes
+  
+  
+  !! lifecycle hooks have to be registered synchronously during setup (to associate with instance)
+    e.g NO setTimeout... 
+    - if sync - hooks can be called in external function as well as if in setup)
+  
+  Steps:
+  
+    1 Rendered encounter component
+      - setup (Composition API)
+      - beforeCreate
+    
+    2 Init Options API
+      - created
+      has pre-compiled template? No? Compile it on-the-fly
+      - beforeMount
+    
+    3 Initial render (create, insert DOM nodes)
+      - mounted
+    
+    4 Mounted 
+      when data changes
+        - beforeUpdate
+        re-render and patch
+        - updated
+      - beforeUnmount
+    
+    5 Unmounted
+      - unmounted
+ 
+ 
+    Mounted
+      - all sync children mounted (not async, not inside suspense)
+      - own DOM tree created and inserted in a parent container
+
+    Unmounted
+      - all children unmounted
+      - all reactive effects (render effect, computed, watchers created during setup) stopped
+
+  hooks
+    onMounted - side-effects to access component's DOM e.g. element ref access (or limiting code to client, not ssr)
+    onUpdated
+      - after component's DOM tree updated (due to a reactive state change)
+      - children's first, parent's later called
+      - nextTick to target specific update (onUpdated can be called after several state changes batched for single render cycle)
+      !! don't mutate component's state (likely infinite loop)
+      - access updated DOM
+    onUnmounted - cleanup manually created side-effects (timers, DOM event listeners, server connections)
+    onBeforeMount
+      - reactive state setup finished, no DOM nodes created yet (before first render)
+      - use-case ?
+    onBeforeUpdate
+      - right before DOM update after reactive state change
+      - get DOM info before updating, state updates ok
+    onBeforeUnmount
+      - component's instance still fully functional
+      - cleanup
+    onErrorCaptured
+      - when error propagating from descendant captured
+      - (component renders, ev handlers, lc hooks, setup(), watchers, custom directive hooks, transition hooks)
+      - return false, stop propagation, 
+      - throw Error? both errors app.config.errorHandler
+    onActivated - component instance inserted into DOM as part of tree cached by <KeepAlive>
+    onDeactivated - removed ^
+    
+    !! use setup for beforeCreate and created hooks content
+      - fetch data
+    
+  dev only
+    onRenderTracked   - called for every reactive dependency tracked (e.g ref)
+    onRenderTriggered - when trigger reactive update (reactive dep triggers render)
+    
+  during SSR
+    onErrorCaptured ?
+    onServerPrefetch
+      - async function before component's instance is rendered on the server
+      - wait for Promise resolution if it is returned
+      - for server-only data fetching
+
+
+
+--- code reuse (in components)
+  
+  composables - new alternative for vue mixins
+
+    e.g.
+      export function useFlash() { 
+        function flash(msg) { return swal(msg) }
+    
+        return { flash }
+  
+      use
+        - import
+        - const { flash } = useFlash()
+
+    e.g.
+      export function useStorage(key, val = null) {
+        let storedVal = localStorage.getItem(key)
+
+        if (storedVal) {
+          let val = ref(storefVal);
+        } else {
+          val = ref(val);
+
+          write();
+        }
+
+        function write() {
+          if (val.value === null || val.value === '') {
+            localStorage.removeItem(key);
+          } else {
+            localStorage.setItem(key, val.value);
+          }
+        }
+
+        watch(val, write, { deep: true })
+  
+        return val;
+      }
+
+      use
+        let food = useStorage('food', 'salad');
+        <input v-model="food" />
+
+  mixins
+    - merged in components
+    - vue2 way, supported in vue3 but outdated
+    
+    !! confusing where stuff is being defined
+
+    e.g.
+      export default {
+        methods: { ...
+        mounted() { ...
+ 
+      use
+        - import
+        - export default { mixins: [someMixin]
+
+
+
+--- global state
+
+  - prop drilling solutions
+
+  provide + inject
+    - dependency injections
+    - provided data is accessible to descendant components
+
+    e.g.
+      provide('key', 'value')
+
+      let key = inject('key');
+
+    reactive data e.g.
+      let name = ref('Juozapas');
+      provide('name', name)
+      
+      !! might be difficult to debug where the data was changed
+
+  reactive stores
+  
+    e.g. // external file
+      export const someStore = reactive({
+        name: 'juozapas',
+        questions: [],
+        addQuestion() { this.questions... }
+      })
+      
+      import { someStore } ...
+      {{ someStore.name }}
+    
+    !! possible to update values directly, but often common to create methods like addQuestion (also pinia - actions)
+    
+  pinia
+
+    - stores are treated as singletons
+    
+    vuex - old alternative
+    
+    defineStore function
+      ref()s      become state properties (often declared with arrow function for better TS support)
+      computed()s become getters (can't be async)
+      methods()s  become actions, often used for state mutation (can be async)
+    
+    e.g.
+      import { createPinia } from "pinia";
+      app.use(pinia);
+    
+      ---
+
+      import { defineStore } from "pinia";
+
+      export const useCounterStore = defineStore("counter", {
+        state() {
+          return {
+            count: 0,
+          };
+        },
+        actions: {
+          increment() { this.count++ }
+        },
+        getters: {
+          remaining() { return 10 - this.count }
+        }
+      });
+      
+      let counter = useCounterStore();
+    
+      {{ counter.count }}
+      @click="counter.increment()" (
+        
+      !! @click="counter.count++" also works, but actions are often used
+      !! object can be used instead of state function // QTODO
+    
+    $patch
+      - update several properties at once
+      e.g. this.$patch({ name: data.name...
+   
+    $state
+      - replace state
+      e.g. this.$state = data;
+
+
+
+--- template
+
+  {{ mustaches }}
+    - only for text interpolation
+    - templates implicitly subscribes to state (from <script setup>)
+    - unwraps ref value
+    - accepts JS expression (but only a single expression)
+
+
+
+--- built-in components
+
+  <KeepAlive>...</KeepAlive> - caches component instances e.g. remember state when toggling components
+
+
+
+--- ref attribute
+  - get template element ref
+  - options API - exposed this.$refs (no need to init)
+
+  e.g.
+    let textarea = ref(null)
+    onMounted(() => ... textarea.value )
+
+    <textarea ref="textarea">
+
+    
+
+--- transition
+
+  inline e.g.
+    <Transition
+      enter-from-class="opacity-0 scale-125"        - starting point classes
+      enter-to-class="opacity-100 scale-100"        - final point classes
+      enter-active-class="transition duration-300"  - all duration classes
+      leave-active-class="transition duration-200"
+      leave-from-class="opacity-100"
+      leave-to-class="opacity-0"
+    >
+      <div>something</div>
+      
+    - nice with css utility classes
+  
+  named e.g.
+    <Transition name="modal">
+      <div>something</div>
+    
+    .modal-enter-from { opacity: 0 }
+    .modal-enter-to { opacity: 100 }
+    .modal-enter-active { transition: opacity 1s }
+
+
+
+--- teleporting
+
+  e.g.
+    <Teleport to="body">
+      <Modal ...
+
+  !! teleport target must be mounted
+  !! modal deeply nested, parent fixed position etc. might bring problems, body bottom is better for modals
+
+
+
+--- router
+
+  <RouterLink - no refresh link
+  <RouterView - current uri component
+  
+  !! kebab-case also works
+
+
+  
+--- tips
+    
+  app.config.errorHandler = (err) => {
+    console.log('jofanci', err)
+  }
+  app.config.globalProperties.juozapas = 'Juozapasas'
+  articlesStore.article - reactive (destructuring not)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

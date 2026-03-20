@@ -1,0 +1,1235 @@
+===================================================
+CheatSheet
+===================================================
+
+Useful
+------
+ 
+  // @ts-expect-error
+  // @ts-ignore
+  
+  codebase examples
+    - https://react-typescript-cheatsheet.netlify.app/docs/basic/recommended/codebases
+  
+  converting type to another
+    tuple to union e.g. type someUnion = someTuple[number];
+    union to tuple - no easy way, unions signify a single value
+
+  Object.keys(), Object.entries(), Object.values()
+    - return wider types (not union of keys array etc)
+    - type generics, index signatures can help specifying
+
+
+Glossary
+--------
+
+  declaration space (context)
+    - how declared identifiers are managed (where can they be used)
+    spaces:
+      - type - can be used as a type annotation e.g. type, interface, class
+      - variable (value) - can be used as a variable - e.g. class, const, let
+      !! class, enum can be used in both
+      !! same identifier type and value can can be created in the same scope, that might
+         allow single export (but usually not recommended)
+        e.g.
+          export const Todo = () => ({ id: 123 });
+          export interface Todo extends ReturnType<typeof Todo> {}
+
+  freshness (strict object literal checking)
+    - types are open by default - object with additional stuff can be sent to function that
+      needs only part of it
+      !! inline values are not accepted
+    
+    - function args | assign to variable
+      - pass variable (OK, extra props ignored)
+      - inline object literal (ERROR, all props must be in type)
+      e.g. logName({ name: 'Juozas', notInType: 'abc' }); // Error: job not in type
+      e.g. const juozas: Person = { name: 'Juozas', notInType: 'abc' };
+    - solutions - index signature
+	
+  indexed access types
+    - to look up a property on another type 
+    e.g. type Age = PersonType["ageProp"];
+    e.g. type UnionOfPersonPropValues = Person[keyof Person];
+    - with arrays take item type e.g. type SomeArr[number] or SomeArr[0]
+	  
+  intelliSense - autocomplete, type info
+
+  mapped types
+    - map one type to another (transform properties)
+    - type alias + index signature + "T in AnotherType: someType" (often keyof, generic)
+    e.g. type toNumber<T> = {[P in keyof T]: number };
+    e.g. type Original = { name: "Juozapas"; age: 54; };
+         type Updated = { 
+           [Property in keyof Original as `get${Capitalize<Property>}`]: boolean;
+         };
+         const updated: Updated = { getName: true, getAge: true };
+    !! common in helper types, libs (not often found in apps)
+    !! mapped types use type alias, interface won't work
+	  
+  global modules (declaration files, ambient modules)
+    - no export/import in module file - declarations available everywhere
+    !! if import/export is present e.g. in .ts file - ambient declarations can be
+       "augmented" (if already exist) 
+    
+    declaration files d.ts
+      - no implementations, just declarations for vars, namespaces, modules, their types
+      - can have triple-slash directives to reference other declaration files
+      !! .ts extension is also possible
+    
+    ambient declarations
+      - it's a promise - trust me, compiler, this var/type exists and can be referenced
+        (expected at runtime)
+      e.g. declare module 'whatever'; declare const name: string;
+      
+    useful
+      - resolve paths - non-js resources e.g. declare module "*.css" 
+      - resolve paths - untyped external modules e.g. declare module 'jquery'
+      - provide types - for self or untyped external code
+	e.g. declare module 'farm' {
+	       import { Milk } from 'cow-sdk';
+               export const produce: Milk;
+             declare const name: string;  
+      - extend declarations e.g. lib.d.ts - e.g. interface IArguments { custom: 'myVal' }
+      - provide types for compile type injected constants e.g. webpack env vars
+          e.g. declare const BUILD_VERSION: string;
+
+    lib.d.ts - ambient declarations for common JS e.g DOM, es2015, etc (comes with TS)
+    
+    !! tsconfig should include dir with declaration files
+    !! if modules exporting file e.g. index.js is accessible - autogenerate by TS guessing
+      (--allowJs and --declaration) or use dts-gen
+      
+    file/external modules
+      - has import/export at root level
+      - augment global space e.g. declare global { interface ICow {}}
+
+  namespaces
+    - a named object in global scope (prevent global leakage)
+    !! not useful after ES2015 modules (prefer file modules)
+   
+    e.g. 
+       namespace Farm { 
+         export interface ICow {}
+         export function logMilk() { console.log('milk') }
+   
+   - compiles to JS (variables, but not types)
+     e.g.
+       let Farm;
+      (function (_Farm) {
+        function logMilk() {
+          console.log('milk');
+        }
+        _Farm.logMilk = logMilk;
+      })(Farm || (Farm = {}));
+
+  reference directive /// <reference ... />
+    !! es modules solved issues (e.g. infers ordering) this is more for old projects
+    - help specify order of files in compilation, include d.ts files
+    e.g. /// <reference types="react-scripts"
+      - react-scripts package contains .d.ts for scripts used in create react app
+  
+  soundness - analysis that static type checks are passed (no runtime correctness guarantee)
+  
+  template literal type - common to format/map union types e.g. type l = `${'en' | 'lt'}_l`
+  type alias - e.g. type Coordinates = [number, number];
+  type assertion - override compilers inferred type
+    e.g. const someValue = f() as number; const someValue = <number>f()
+
+  type annotation - syntax to explicitly specify var's, param's, return's type (involves :)
+  type definition - how to define type e.g. creating interfaces, type aliases, etc
+  type declaration - type definition or can also be used for declare statements
+  type expression - way to represent the type - type annotation + type definition
+	  
+  type inference
+    - type auto chosen (implicitly) by TS without explicitly specifying it
+    - bi-directional (var declaration inference can happen both left-to-right, right-to-left)
+  
+  type operators
+    keyof - takes object structure type > produce union of keys 
+      (strings or numbers e.g. for array) or index signature type
+    typeof - provides the type of JS runtime value (used in type declaration space)
+    in - JS operator - is some property in an object (used in type guards, mapped types)
+    as - type assertion
+    is - type predicate
+    !  - non-null assertion
+  
+  variadic tuples
+    - improve inference (without it heuristic fail sometimes)
+    - function with spread generic params in tuple like syntax
+    e.g. 
+      type Q = string | number;
+      const concat = <T extends Q[], U extends Q[]>(a: T, b: U): [...T, ...U] => [...a, ...b]
+
+ 
+Type Compatibility
+------------------   
+   
+  - duck typing - based on structural typing (not nominal)
+  - base rule - if has at least the same members (properties) then compatible
+    
+  contravariance
+    - subtype more general than supertype
+    - less specific (subtype) OK more specific (super) ERR e.g. assign lessArgs to moreArgs
+  covariance
+    - subtype more specialized than supertype
+    - more specific (subtype) OK less specific (super) ERR e.g. const a: Animal = new Dog();
+      
+  !! use of bivariance - to have flexible assignments or passing as args of functions
+  !! invariance - no sub/super-type relationship between types
+ 
+  enums
+    - compatible with numbers and wise versa (numeric values)
+    - incompatible with strings e.g. passed as function arg (string values)
+	  
+  generic parameters - constraints match (more specific OK)
+
+  classes
+    - statics and constructor are not checked when comparing (only members of instance)
+    !! private, protected make them nominal
+	    
+  functions
+    OK
+    - assign lessArgs to moreArgs (contravariance) (remaining args must match) 111
+    - assign  moreReturned to lessReturned 222
+    - pass obj arg with too much properties (variable !not-inline) 333
+    - pass obj arg with prop which expects union (inline)
+    BAD
+    - extra or insufficient args are bad  e.g. moreArgs(1, 2, 'notExpected');
+    - assign moreArgs to lessArgs 111
+    - assign lessReturned to moreReturned (can't lack properties) (covariance) 222
+    - pass obj arg with insufficient properties 333
+    - pass obj arg with too much properties (inline) 333
+    - pass obj arg with prop which expects union (var - non-readonly prop) - type widened 444
+
+    e.g. 111
+      let lessArgs = (a: number) => {};
+      let moreArgs = (b: number, s: string) => {};
+      moreArgs = lessArgs; // OK
+      lessArgs = moreArgs; // ERR
+    e.g. 222
+      let lessReturned = () => ({ name: 'Alice' });
+      const moreReturned = () => ({ name: 'Alice', location: 'Seattle' });
+      lessReturned = moreReturned; // OK
+      moreReturned = lessReturned; // ERR, because x() lacks a location prop
+    e.g. 333
+      const f = (person: { name: string }) => {};
+      const person = { name: 'Juozapas', age: 25 };
+      f(person); // OK - wider objects common for many different use cases
+      f({ name: 'Juozapas', age: 25 }); // ERR, inline value - must be a mistake
+      f(); // Error - arg insufficient (if type would have age and something more - also ERR)
+    e.g. 444
+      type Arg = { option: 1 | 2 };
+      const f = (arg: Arg) => {};
+      const options = { option: 1 } // mutable otherwise so possibly invalid (use as const)
+      f(options);
+        
+        
+Types
+-----
+
+  intrinsic types - basic type building blocks e.g. primitives, object, any, never...
+  
+  primitive (simple)
+    string
+    number
+    boolean
+    bigint
+    symbol
+    undefined
+    null
+	
+  object - all non-primitive values
+
+  union
+    - nullable type - a union with null e.g. string | null
+  intersection
+
+  any - used to opt-out of type checking e.g. some code is written without TS e.g. 3rd party
+
+  unknown
+    - type safe any
+    - can take any value, can't be assigned to everything (only itself, any, control flow)
+    - can't access arbitrary properties on it
+    e.g. unknown.guessMethod(), const someString: string = unknown - Errors
+	
+  never - e.g. functions not return - while(true) or throw Error() or string & number;
+	  
+  void
+    - used as a return value for functions where return value shouldn't be used
+      !! implementation can still return values
+    - vs undefined - no error for void cb which does return (presumes that value is ignored)
+      e.g. forEach(val => arr.push(val))
+	
+  object types		
+    type alias (object structure)
+    anonymous (object structure)
+    interface
+      - useful for hierarchies (extends + implements)
+      - can extend object structure type alias, classes (public, private members, NOT impl)
+      
+    Object
+      - type with Object properties e.g. hasOwnProperty
+      - any non-nullish value (including primitives except null, undefined)
+    {} - like Object, but won't enforce built-in types e.g. toString()
+	  
+     extending
+       interface
+         - error checking during extending
+         - open-ended - same name interfaces in different .d.ts files are merged to one
+           !! can be good for libs, 3rd party ambient type definitions (consumer can extend)
+       intersection
+         - not-assignable err when type used, can't predict incompatibility, possible never
+         - closed-ended type
+           !! more strict (extension), might be better for immutable cases e.g. props, state
+	  
+     object property modifiers
+       ? (optional) - with strictNullChecks e.g. string | undefined, without only string
+       readonly - no runtime change (can't assign on typechecking)
+       !! can be removed by mapping modifiers
+	
+     index signature
+       - know shape, but not actual keys
+       - other properties must comply
+       - keys can be string, number, symbol
+       e.g. [index: number]: string
+      
+  array
+    list
+      - length varies, items of same type e.g. number[] - shorthand for Array<number>
+      - readonly equivalent e.g. ReadonlyArray<number> or readonly number[]
+    tuple - items may vary, length often known e.g. [number, number, number]
+	  
+    !! TS usually infers arrays as lists (Object.entries() infers as tuples)
+	  	  
+  generics
+    - document type dependencies between members (args, returns, props, instances, class)
+    - good for 
+      - reusability (no need to create similar types, just set interconnected parts)
+      - unknown types that are expected in several places in implementation
+	  
+    generic constraint 
+      - limit possible types e.g. <T extends IPerson>
+      !! T[] often infer > extends any[] e.g. arr[0] would take type from call not constraint
+
+    type parameter (type variable)
+      - sometimes inferred from implementation - works without passing it
+      - sometimes can't be inferred and has to be specified
+      e.g. 
+        - when only in return val, otherwise unknown e.g. const f = <T,>(val): T => val
+        - interface use it directly e.g. interface IO<T> { name?: T } .. const o: IO<string>
+	  
+    how
+      - function name<T>(a: T[]): T[] { ... }
+      - const name = <T,>(a: T[]): T[] => { ... } - comma for tsx (or extends unknown)
+      - call signature - type GenericIdentityFn = { <T>(arg: T): T };
+      - interface IO<T> { name?: T } .. const o: IO<string> = { ...
+      - <T = DefaultType>
+    
+    e.g.
+      - args, return value, and implementation interconnected in many different ways
+      - working with array collections of the same type (reverse, queue, etc)
+      - helper types - often mapped types e.g. type Partial<T> = { [P in keyof T]?: T[P]; }
+      - conditional type e.g. type IsStringType<T> = T extends string ? true : false;
+
+  functions
+    syntax 
+      - shorthand (function type expression) e.g. () => void
+      - longhand (call signature)
+        - allows adding properties
+        - can be used with overloads (another way is function signatures)
+        e.g. type L = { (): void; };
+
+    methods
+      - method(): void { ... }
+      !! common to use function type in interface (--strictFunctionTypes better inference)
+      		  
+    new (construct signature)
+      - as a call signature with new
+      - use for cb args when they are called with new in body (not e.g. class constructor)
+      e.g. 
+        const create = <T>(con: { new (name: string): T }) => { new con("galina"); };
+        const result = create(Person);
+	!! if cb is class ^^, if old school function - use this: IPerson, return void
+      e.g. function classDecorator<T extends { new (...args: any[]): {} }>(constructor: T) {
+      
+    this keyword in functions
+      - if function body uses this, this' type can be specified as a first argument
+      e.g. interface O { something: (this: O) => void} ... o.something.bind(123) Error
+	
+    overload signatures
+      - specify several ways of calling a function e.g. different fixed args count
+      - implementation should be compatible with ALL overloads
+      - if overloads have 2 or 4 args, 3 args are not ok even if impl signature would allow
+      e.g. using function signatures
+        function concat<T>(item1: T | T[], item2: T | T[]): T[];
+        function concat<T>(item1: T | T[], item2: T | T[], item3?: T | T[]): T[];
+        function concat<T>(item1: T | T[], item2: T | T[], item3?: T | T[] { impl... }
+      e.g.
+        type Overload = {
+          <T>(item1: T | T[], item2: T | T[]): T[];
+          <T>(item1: T | T[], item2: T | T[], item3: T | T[]): T[];
+        };
+        const concat: Overload = (item1, item2, item3?: number[], item4?: number[]) => { ... // item4 ERR
+      e.g. in class
+        constructor(breed: number);
+        constructor(breed: string);
+	  
+    rest
+      - implicitly any[]
+      - leftover arguments e.g. (a: number, ...rest: number[]) => number
+      
+    Function - returns any, has built-in method type e.g. bind, apply - () => void is safer
+
+  class
+    - can be used as a type and a value
+    - can implement type to conform to some shape (e.g. interface, object-structr type alias)
+      
+    has
+      - runtime additions to JS
+      - type-specific extensions to JS (ES2015)
+            
+    class member modifiers
+      public
+      private
+      protected  
+      !! protected and private enforce nominal typing
+      readonly prop; prop?; prop!
+
+    #private 
+      - runtime private (JS feature supported since TS 3.8)
+      - _somethingPrivate - naming convention only
+      - [someSymbol] = () => ... - symbol prop key helps privatization (use this[someSymbol])
+      
+    constructor parameter properties - set instance properties easily on init
+      
+    abstract class
+      - not instantiatable, used to be sub-classed (other classes extend it)
+      e.g. 
+        abstract class SomeAbstraction {
+          constructor(public id: string) {}
+          abstract makeSound(): void;
+        }
+        
+      vs interface
+        abstract
+          - appears in inheritance and can set methods, props (good if need default impl)
+          e.g. instance Client (props from all levels) > Abstraction (clientMethods)
+               > Object (abstractionMethods) > Object
+        interface - good for loosier coupling (no implementation) also not class specific
+        
+        !! constructors are not typed in interface or abstract method as
+          - they are treated separately from instantiated methods/props
+          - typing them in contract might limit flexibility and tightly couple implementation
+            with contract (interface, abstraction)
+ 
+    getters/setters (JS)
+      #id = 1;
+      get id() { return this.#id }
+      set id(param) { this.#id = param };
+
+    ! - non-null assertion operator 
+      e.g. prop!: ISome - TS, no worry - prop won't be undefined or null before I access it
+
+    !! static methods can't reference class' generic type parameters
+  
+  enum
+    - common for constants
+    - generates real objects in runtime (except const enums)
+	  
+    numeric values
+      - key string - value number
+      - default start 0 increment by 1
+      - supports reverse mapping
+      - supports computed numeric values e.g. Red = getRedNumCode()
+      e.g.
+	enum Colors {
+  	  Red = 5,
+	  Blue,
+	}
+        const val = Colors[Colors.Blue]; // reverse mapping !! only for numeric
+        console.log(val);                // Blue
+	  
+    string values
+      - must have initialized constant string value
+      - can only use constant enum expressions (no computed values)
+      e.g. enum Colors { Red = "redas" }
+      
+    heterogeneous (string and numeric values)
+      
+    constant enum expressions
+      - expression that can be evaluated at compile time (not computed)
+      !! for string values, const enums
+	
+    const enums
+      - removed after compilation
+      - values are inlined at use site
+      - can only use constant enum expressions (bit differently from string based enum)
+      - possible problems with ambient const enums (from d.ts files)
+        - isolatedModules + ambient const enums might not work for consumers
+        - inlined values might differ in some situations when dependency (with const enums)
+      !! can ban const enums with linter (or use preserveConstEnums)
+	
+    diff from objects
+      - const enum would not exist as a real object in runtime
+      - enum properties are readonly
+      - numeric enums are problematic
+        - Object.keys adds reverse mapped keys
+        - invalid number passed as enum won't throw 
+      - can be used in type declaration space
+      e.g. 
+        enum NamesEnum { Juozas = 'Juozas' }
+        const NamesObj = { Aliona: 'Aliona' } as const;
+        const name1: (typeof NamesObj)[keyof typeof NamesObj] = 'Aliona'; - inline value OK
+        const name2: keyof typeof NamesEnum = 'Juozas';                   - inline value OK
+        const name3: NamesEnum = NamesEnum.Juozas;                        - inline value ERR
+  
+    alternatives
+      unions of strings - can pass any string to function as arg
+      object as const - can pass string as arg e.g. typeof SomeObj[keyof typeof SomeObj]
+
+    tips:
+      - enums are open-ended (merged)
+      - enum + namespace can be used to set static methods on enums
+        e.g.
+          enum Weekday { Monday }
+          namespace Weekday { export function isBusinessDay() { ... }}
+          Weekday.isBusinessDay()
+      - can be used as flags with bitwise operators to store boolean collections
+        https://timdeschryver.dev/blog/flagged-enum-what-why-and-how#why
+
+  utility types
+    Awaited<Type>
+      - unwraps the Type (for a promise resolving to promise, resolving to a promise...)
+      e.g. a type <Promise<Promise<Promise<Promise<string>>>>> unwraps to string
+
+    ReturnType<FunctionType>
+
+    Partial<Type> - all properties set to optional
+    Required<Type> - all properties set to required (anti Partial)
+    Readonly<Type> - all properties set to readonly e.g. Object.freeze, array
+	  
+    Record<Keys, ValueType> - object that specifies keys and shared value type
+
+    Pick<Type, Keys> - pick properties by keys (string|number|symbol or union)
+    Omit<Type, Keys> - pick properties except keys
+
+    Exclude<Union, ExcludedMembers> - exclude members from union
+    Extract<Union, TypeToMatch>
+      - if member of union is assignable to match (union) extract it
+      e.g. Extract<1 | 2 | 3, 1 | 4 | 2> - result 1 | 2
+      e.g. type T1 = Extract<string | number | (() => void), Function>; - result () => void
+
+    NonNullable<Union> - exclude null and undefined from union
+
+    Parameters<FunctionType> - get tuple from function type parameters
+    ConstructorParameters<Type> - parameters from constructor sig e.g. interface new (): void
+      e.g. class C { constructor(p: number) }; ConstructorParameters<typeof C>; - [p: number]
+      e.g. interface I { new (p: number): void } ConstructorParameters<I>; - [p: number]
+    InstanceType<Type>
+      - instance type of constructor signature function Type
+      e.g. return type in factory
+      e.g. InstanceType<{ new (): string; }>; - result string
+      e.g. InstanceType<typeof SomeClass>;
+    ThisParameterType<FunctionType> - extract this type from a function (or unknown)
+    OmitThisParameter<FunctionType>
+      - remove this parameter from function type.
+      !! erases generics and only last overload is propagated
+  
+    ThisType<Type> - marker for contextual this type
+
+    Uppercase, Lowercase, Capitalize, Uncapitalize
+
+  other types
+    Map<T> e.g. Map<number, string> = new Map([[1, 'a'], [2, 'b']])
+    Set<T>
+    Promise<T>
+      
+    dictionary
+      dict: {[key: string]: MyTypeHere };
+      alternativeDict: Record<string, MyTypeHere>;
+  
+
+
+Type narrowing
+--------------
+
+  y
+    - code runs only in specific cases
+    - types are more specific
+    - check code reachability
+  
+  h
+    - reduces available types in code (mostly unions with conditions, also in assignments)
+    - usually works in JS boolean logic (but possible to write TS narrowing functions too)
+    e.g. type guards
+      if (typeof arg === 'string')
+      if (arg)
+      if (arg1 === arg2)
+      if ("someMethod" in arg)
+      if (arg instanceof Date)
+      const str = truthyCondition ? 'someString' : 123 ;
+    
+  w
+    
+    control flow analysis (CFA) - ability to analyze code and see reachability, types
+    
+    indirect type narrowing
+      - infer narrower type depending on other type conditions
+      e.g. what remains after discriminated union case
+    
+    type guards (user defined)
+      - returns type predicate e.g. arg is IFish ... const fishes = animals.filter(isFish)
+      e.g. const isJSX = (arg: JSX.Element): arg is JSX.Element => { return 'type' in arg; };
+      e.g. function isFish(pet: Fish | Bird): pet is Fish { (pet as Fish).swim !== undefined
+
+    assertion functions
+      - asserts some type and keeps the outcome for that scope
+      - throw assert error if condition is violated
+      - similar to user created type guards + asserts keyword
+      e.g.
+       function assert(condition: any, msg?: string): asserts condition {
+         if (!condition) throw new AssertionError(msg);
+       }
+       function assertIsString(val: any): asserts val is string {
+         if (typeof val !== 'string') throw new AssertionError('Not a string!');
+       }
+       function yell(str) { assert(typeof str === 'string'); return str.toUppercase();
+    
+    discriminated union
+      - narrow down unions of object-like values (obj structure accept both, not either-or)
+      - take union of object-like type + use type guards (if, switch) to narrow down
+      - common for request type, message types, reducer actions
+      e.g. 
+        type Shape = Circle | Square; 
+        function useIt(arg: Shape) {  if (arg.circlyProp === "square" ...
+      
+      exhaustiveness check - check if all possibilities were handled
+        e.g. in switch if some cases not handled TS would produce an error
+          case 'square': ...
+          default:
+            const _exhaustiveCheck: never = shape;
+            return _exhaustiveCheck;
+  
+      !! if used in function, return type is not understood by TS, all conditions possible
+         Also callbacks won't remember outcomes
+	
+    conditional types
+      - something extends something ? trueExpression : falseExpression
+      - never is common path for ignoring things e.g. filtering out unwanted
+      e.g. type MessageOf<T> = T extends { message: unknown } ? T['message'] : never;
+      
+      infer keyword
+        - only used inside extends clause of conditional types
+        - easier to extract type e.g. type Flatten<T> = T extends Array<infer R> ? R : T;
+	!! not common in TS projects, more for libs, describing JS
+	
+      distributive conditional type
+        - pass a wider type e.g. union as a type parameter - applied to all
+        e.g. type MyType<T> = T extends string ? string : number;
+             type Result = MyType<"a" | "b" | "c">;
+
+    const assertions
+      - useful to make variables read-only in TS e.g. as const, <const>something
+      - arrays become tuples
+      !! narrows down type inference;
+      e.g. array value returned when you want tuple e.g. custom hook return array value
+      e.g.
+        type Options = { option: "one" | "two"; };
+        const doStuff = (options: Options) => {};
+        const options = { option: "one" } as const; // mutable otherwise, possibly invalid
+        doStuff(options);
+    
+
+
+React Types
+-----------
+
+  useState<ValueType>
+    - infers from initial value if not specified
+    - passed action - React.Dispatch<React.SetStateAction<number>>
+    - in class
+      - second type param (for setState and this.state value)
+      - optionally state property type (this.state value and can override)
+    !! Readonly<State> - might be useful
+  
+  useReducer
+    - apply types to reducer parameters and [initialCount]
+    - common to use discriminating union for actions and switch in reducer
+    e.g.
+      const initialCount: ICount = { value: 0 };
+      const countReducer = (prevState: ICount, action: ICountActions) => ...
+  
+  useCallback<FunctionType> - infers callbacks type if not specified, set types like function
+  useMemo<ValueType>        - infers from value if not specified
+  
+  useEffect / useLayoutEffect - no type necessary as they work with side-effects and cleanup
+  
+  useRef
+    - return read-only or mutable value
+    - DOM element
+      - set element type and null as initial value
+      e.g. useRef<HTMLDivElement>(null) 
+           React.RefObject<HTMLDivElement> read-only .current (needs strictNullChecks)
+      - strictNullChecks might need type guards (to check for null) or non-null assertion
+      !! provide a specific HTML element type not HTMLElement (lib.dom.d.ts)
+    - mutable value
+      - set type you want and initial value should belong to it
+      e.g. useRef<number | null>(null); - React.MutableRefObject
+    e.g. useRef<HTMLInputElement>(null);
+    e.g. forwardRef<Partial<HTMLButtonElement>, IButtonProps>
+    e.g. forwardRef<HTMLButtonElement>
+    e.g. createRef<HTMLDivElement>
+	   
+  event handlers
+    e.g.
+      (e: React.FormEvent<HTMLInputElement>): void - ChangeEvent?
+      React.ChangeEventHandler<HTMLInputElement>
+     
+      React.SyntheticEvent - if you don't care about event [+ as typeof e.target]
+    - ChangeEvent, FormEvent, MouseEvent, TouchEvent...
+    
+    !! inline event handlers e.g. onClick - inferred (event understood) 
+   
+  custom hooks - when returning array use const assertion to get tuple type
+    
+  portals - nothing special
+  error boundaries
+    static getDerivedStateFromError(_: Error): State 
+    componentDidCatch(error: Error, errorInfo: ErrorInfo)
+
+
+  --- context
+
+  - [defaultContext: ContextType]
+  - createContext<ContextType>()
+  
+  e.g. function
+    const defaultTheme: ThemeContextType
+    const ThemeContext = createContext<ThemeContextType>(defaultTheme);
+    
+    - no default value?
+      createContext<ThemeContextType>(null!)
+      createContext<ThemeContextType | null>(null); + check if not null e.g. in a hook
+      createContext<ThemeContextType>({} as CurrentUserContextType)
+    
+    const [theme, setTheme] = useState<ThemeContextType>({ ...
+  e.g. class
+    ReactComponent<{}, ISomeContext>
+    context!: ISomeContext;
+
+
+  --- HOC
+
+  - two patterns
+    1. with adding them among client props
+    2. with intersecting HOC props in client 
+  
+  e.g.
+    interface ITheme { color: string; }
+    interface IWithThemeProps { theme: ITheme; }
+    interface IButtonProps { children: React.ReactNode; }
+
+    const Button = ({ theme, children }: IButtonProps & IWithThemeProps) => {
+      return <button style={{ color: theme?.color || 'blue' }}>{children}</button>;
+
+    const withTheme =
+      <T extends {}>(Component: React.ComponentType<T & IWithThemeProps>) => {
+        const withTheme = (props: T) => {
+          const theme: ITheme = { color: 'red' };
+          return <Component theme={theme} {...props} />;
+        }
+        return withTheme;
+        
+    !! if the theme goes after props, combine to avoid merging error 
+       e.g. const combinedProps = { theme, ...props } as T;
+        
+  e.g.
+    interface ITheme { color: string; }
+    interface IWithThemeProps { theme: ITheme; }
+    interface IButtonProps { theme: ITheme; children: React.ReactNode; }
+
+    const Button = ({ theme, children }: IButtonProps) => {
+      return <button style={{ color: theme?.color || 'blue' }}>{children}</button>;
+
+    const withTheme =
+      <T extends IWithThemeProps>(Component: React.ComponentType<T>) =>
+        const withTheme = (props: Omit<T, keyof IWithThemeProps>) => {
+          const theme: ITheme = { color: 'red' };
+          return <Component {...(props as T)} theme={theme} />;
+        return withTheme
+   
+  - optionally 
+    e.g. withTheme.displayName = `withTheme(${Component.displayName ?? Component.name})`; 
+    e.g. return React.memo(withTheme);
+    
+  !! Component could also use type - (props: T) => React.ReactNode
+
+
+  --- Build-in types
+     
+  React.ComponentType             - class or functional component - useful as prop or in HOC
+  React.ElementType               - ComponentType + more elements e.g. 'div' - useful ^^
+  React.FC<Props>                 - useful alternative just set props (props: Props)
+  React.Component<Props, State>   - class component
+ 
+  React.ReactElement              - single react element - useful as return type of render
+  React.ReactNode                 - any rendered node value e.g. array, portal - vdom node
+  JSX.Element                     - extend ReactElement with any props
+  
+  React.Ref<HTMLButtonElement>          - RefObject | RefCallback | null
+                                          useful when any ref should be accepted by component
+  React.RefObject<HTMLDivElement>       - current readonly
+  React.MutableRefObject                - current directly mutable
+  React.RefCallback
+  React.ForwardedRef<HTMLButtonElement> - ref passed to forwardRef
+  React.LegacyRef                       - can be Ref or string (old ref support)
+     
+  React.ComponentPropsWithoutRef<'button'> - *
+  React.ComponentPropsWithRef<'button'>    - has ref prop React.Ref<HTMLButtonElement>
+  React.ComponentProps<'button'>           - has ref prop React.LegacyRef<HTMLButtonElement>
+  JSX.IntrinsicElements['button']          - has ref prop React.LegacyRef<HTMLButtonElement>
+  !! has ButtonHTMLAttributes and HTMLAttributes
+  !! takes 'button' but not HTMLButtonElement
+  
+  React.ButtonHTMLAttributes<HTMLButtonElement>
+    - HTMLAttributes + element specific e.g. type, disabled
+  React.HTMLAttributes<HTMLButtonElement>
+    - general html attrs (type parameter for event handlers)
+    e.g. className + react specific e.g. defaultValue (no element specific e.g. type)
+  React.HTMLProps<HTMLButtonElement>
+    - HTMLAttributes + all other, but types suck (too wide e.g. button type is string)
+  !! takes HTMLButtonElement as 'button' would have conflicts e.g. ref, incompatible props^^
+  
+  React.Dispatch<React.SetStateAction<number>>
+  React.FormEventHandler<HTMLInputElement>
+  React.MouseEvent<HTMLButtonElement>
+  React.FormEvent<HTMLInputElement>
+  
+  
+  --- extending DOM elements *
+
+  ComponentPropsWithoutRef & ComponentPropsWithRef
+    - useful for extending native components
+  e.g. export interface Props extends React.ComponentPropsWithoutRef<"button"> { customProp?: 
+    - good alternatives
+      - React.ComponentProps                          - less explicit (has LegacyRef)
+      - JSX.IntrinsicElements['button']               - problems inlining (has LegacyRef)
+      - React.ButtonHTMLAttributes<HTMLButtonElement> - many various types
+    - bad
+      - React.HTMLProps<HTMLButtonElement>            - infers too wide type values
+                                                        e.g. button type - string not union
+      - React.HTMLAttributes<HTMLButtonElement>       - has no element specific attributes
+                                                        e.g. button type
+
+  e.g. ButtonProps & React.ComponentPropsWithoutRef<'button'>
+  e.g. export interface Props extends React.ComponentPropsWithoutRef<"button"> { customProp?: 
+  e.g. extends Omit<React.ComponentPropsWithRef<'button'>, 'type'>)
+  
+  
+  --- common props
+
+  onClick: () => void;
+  onClick: (event: React.MouseEvent<HTMLButtonElement>): void
+  onChange: (event: React.ChangeEvent<HTMLInputElement>) => void
+  onChange: (event: React.FormEvent<HTMLInputElement>) => void
+  onChange: React.FormEventHandler<HTMLInputElement>
+    - form events! the generic parameter is the type of event.target
+  setState: React.Dispatch<React.SetStateAction<number>>
+   
+  children?: never
+  children types: ReactNode, ReactElement, Array<T> (T any of valid)   - common
+  child: React.ElementType
+  
+  component: React.ComponentType, React.ElementType
+  
+  style?: React.CSSProperties;                                         
+  
+  props: Props & React.ComponentPropsWithoutRef<"button">;
+    - to impersonate all the props of a button element and explicitly not forwarding its ref
+  props: Props & React.ComponentPropsWithRef<MyButtonWithForwardRef>;
+  
+  ref: React.Ref<HTMLUListElement> | null;
+    - if ref (not specific) is passed as prop (& ComponentPropsWithRef<'button'>)
+
+  - different props same component e.g. for anchor, button type narrowing
+    union props + [props overloading] + type guards
+    https://react-typescript-cheatsheet.netlify.app/docs/advanced/patterns_by_usecase/
+
+
+  --- meh tips
+  - can't narrow down children type e.g. Route (jsx expression type blackboxed JSX.Element)
+  - FC break static props (defaultProps, propTypes, contextTypes, displayName)
+  - Object.freeze initialState, defaultProps 
+  - defaultProps: React.ComponentProps<typeof Modal>
+  - provide explicit children
+  - instead of importing props e.g. SomeComponent['props']
+
+
+Decorators
+----------
+
+  - nice resource https://2ality.com/2022/10/javascript-decorators.html
+
+  - customize classes and their members without modifying original definitions
+  - called as a function at runtime / 
+  !! not usable in any ambient context /
+    
+  v5 decorators 
+    - ['@babel/plugin-proposal-decorators', { version: '2022-03' }],
+    - don't support parameter decorators
+    - not compatible with emitDecoratorMetadata
+    - no need for experimentalDecorators (legacy/)
+    - decorators can be used before and after export (but not both)
+    
+  usage - @expression - evaluate to a function that is called with decorated declaration info
+  decorator factory - a function that returns the expression called by the decorator
+  
+  types
+    DecoratorContext
+      ClassDecoratorContext  
+      ClassMemberDecoratorContext
+        ClassMethodDecoratorContext
+        ClassGetterDecoratorContext
+        ClassSetterDecoratorContext
+        ClassFieldDecoratorContext
+        ClassAccessorDecoratorContext
+
+  addInitializer
+    - function on context, hook into beginning of the constructor (if static, initialization if class instead)
+
+  order
+    1 method, accessor, or property decorators are applied for each instance member
+    2 method, accessor, or property decorators are applied for each static member
+    3 class decorators are applied for the class
+  
+    - multiple decorators can be used e.g. @f @g x (composition-like f(g(x)))
+      e.g. @first() @second() order - 1 factory > 2 factory > 2 decorator > 1 decorator
+  
+  usecases
+    - modify class on define time e.g.
+    - modify properties, methods
+    - validation on property key
+    - sealing constructor
+    - add metadata, logging on init
+
+  --- class decorator
+  
+    arguments
+      - value: Function (constructor class)
+      - context ({kind: 'class', name: 'Dog', addInitializer: ƒ})
+
+    return
+      - callable value to replace the decorated class
+  
+  --- method decorator
+  
+    arguments
+      - value: Function (the method)
+      - context (access, {get: ƒ}, addInitializer:ƒ (r), kind, name, private, static)
+  
+    return
+      - a function to replace the decorated method
+  
+    e.g.
+      function loggedMethod<This, Args extends any[], Return>(
+        target: (this: This, ...args: Args) => Return,
+        context: ClassMethodDecoratorContext<This, (this: This, ...args: Args) => Return>
+      ) {
+        const methodName = String(context.name);
+        function replacementMethod(this: This, ...args: Args): Return {
+          console.log(`LOG: Entering method '${methodName}'.`)
+          const result = target.call(this, ...args);
+          console.log(`LOG: Exiting method '${methodName}'.`)
+          return result;
+        }
+        return replacementMethod;
+      }
+    e.g.
+      function bound(originalMethod: any, context: ClassMethodDecoratorContext) {
+        const methodName = context.name;
+        if (context.private) {
+          throw new Error(`bound can't decorate private props e.g ${methodName as string}.`);
+        }
+        context.addInitializer(function () {
+          this[methodName] = this[methodName].bind(this);
+        });
+      }
+    e.g.
+      function methodDecFactory<
+        This,
+        Args extends any[],
+        Return,
+        Fn extends (this: This, ...args: Args) => Return
+      >(target: Fn, context: C;assMethodDecoratorContext<This, Fn>) {
+        function replacementMethod(this: This, ...args: Args): Return {
+          const result = target.call(this, ...args)
+          return result;
+
+  --- property decorator (field decorator)
+  
+    arguments
+      - value: undefined,
+      - context (access: {get: ƒ, set: ƒ}, kind: "field", name: "propas", private, static
+
+    return
+      - function which receives original initialization val and returns new init val
+      - (initialValue: unknown) => unknown | void;
+    
+    !! fields cannot be changed (use auto-accessor or initial value with returned function)
+    - context.access - expose access to a field (even private)
+    
+    auto-accessors
+      - only they can influence how values of fields are initialized 
+      - can be used instead of fields when more control needed
+      - e.g. accessor someProperty;
+      - creates getter/setter pair /
+  
+  --- accessor decorator (getter, setter)
+    
+    !! applied on both separately
+  
+    arguments
+      - value: Function (getter, setter)
+      - context (access: {get: ƒ}, addInitializer: ƒ (r), kind, name, private, static)
+  
+    return
+      - a function to replace the accessor /
+      
+  LEGACY v5> decorators
+    
+    --- class decorator
+  
+      - applied to a constructor (whole class)
+      - observe, modify, or replace a class definition
+    
+      arguments - constructor (whole class)
+       
+      e.g.
+        function sealed(constructor: Function) {
+          Object.seal(constructor);
+          Object.seal(constructor.prototype);
+        }
+      e.g.
+        function repClassDecorator<T extends { new (...args: any[]): {} }>(constructor: T) {
+          return class extends constructor {
+            reportingURL: string;
+
+            constructor(...args: any[]) {
+              super(...args);
+              this.reportingURL = 'asd';
+            }
+          };
+        }
+        - class extends constructor - anonymous (instance class - [Prototype].constructor)
+        !! not prevent classes from sub-classing (sub-class gets reportingURL)
+        
+    --- method decorator
+  
+      - observe, modify, or replace a method definition
+      !! not usable in any ambient context
+  
+      arguments
+        - class' prototype for instance member | constructor (whole class) for static member
+        - member's key (name)
+        - member's property descriptor
+    
+      !! if returns a value it is used as method's property descriptor
+      
+      e.g.
+        function enumerable(value: boolean) {
+          return function (target: any, propertyKey: string, descriptor: PropertyDescriptor){
+            descriptor.enumerable = value;
+          
+    --- accessor decorator
+  
+      - applied to property descriptor of accessor
+  
+      arguments
+        - class' prototype for instance member | constructor (whole class) for static member
+        - member's key (name)
+        - member's property descriptor
+      
+      !! if returns a value it is used as method's property descriptor
+      !! decorate single accessor applied to both (as they share property descriptor)
+    
+      e.g.
+        function configurable(value: boolean) {
+          return function (target: any, propertyKey: string, descriptor: PropertyDescriptor){
+            descriptor.configurable = value;
+    
+    --- property decorator
+  
+      - observe but cannot modify properties 
+    
+      arguments
+        - class' prototype for instance member | constructor (whole class) for static member
+        - member's key (name)
+  
+      !! return value ignored and property descriptor is not provided
+         impossible to directly define instance properties (when defining prototype members)
+  
+      e.g.
+        import "reflect-metadata";
+        const formatMetadataKey = Symbol("format");
+        function format(formatString: string) {
+          return Reflect.metadata(formatMetadataKey, formatString);
+        }
+        function getFormat(target: any, propertyKey: string) {
+          return Reflect.getMetadata(formatMetadataKey, target, propertyKey);
+        }
+  
+  --- parameter decorator
+    
+    - observe that has been declared on a method
+  
+    !! return value ignored
+    
+    arguments
+      - class' prototype for instance member | constructor (whole class) for static member
+      - member's key (name)
+      - ordinal index of the param
+  
+  !! reflect-metadata lib adds expirimental metadata API polyfill (future proposal?)
+    - expose additional data on runtime (ts compiler inject type info with @Reflect.metadata)
+  
+
+tsconfig.json
+-------------
+
+  - recommendations https://github.com/tsconfig/bases
+
+  compilerOptions (defaults*)  
+    target: "ES3"*                           
+      - downgrade code to this version
+    jsx: "react"                             
+      - affects tsx only, "react" change jsx to createElement, "preserve" leave for babel
+		
+    esModuleInterop: false*                  
+      - fix problems when TS treats non-ES modules as ES
+        e.g. import commonJs modules as default exports
+    allowSyntheticDefaultImports: false
+      - allow import React instead of * as React (default depend on module; esModuleInterop)
+    module: "ES2015",                        
+      - module sys used in compiled files (default depend on target) affect moduleResolution
+    moduleResolution: "node",
+      - how modules are resolved (e.g. imitate how node resolves e.g. look for node_modules
+        for non-relative paths) (default depend on module)
+    baseUrl: "src",
+      - resolve non absolute imports ts-loader needs tsconfig-paths-webpack-plugin, babel -
+        babel-plugin-module-resolver [+ eslint-plugin-import eslint-import-resolver-webpack]
+
+    isolatedModules: false,                  
+      - warn if code can't be correctly interpretted by single-file transpilation 
+        e.g. babel (disallows cross-file feats)
+    noEmit: false                            
+      - don't emit output files (code, decls, srcmap) e.g. allow babel, though ts-loader need
+		
+    sourceMap: false                         
+      - babel no need, ts-loader need + webpack source maps
+    inlineSourceMap: false                   
+      - babel no need, ts-loader need sourceMap!! + webpack 'inline-source-map'
+    inlineSources: false                     
+      - include original TS in the source map 
+    sourceRoot: "/"
+      - where debugger looks for files e.g. 'http..sources' babel no need, ts-loader use
+		
+    incremental: false                     
+ - save compilation info in .tsbuildinfo for future performance (default depend on composite)
+   works with already built js files (webpack doesn't have so not use - diff optm approach)
+		
+    lib: ["dom", "es7", "ES2019", "es2020"]
+      - included default types (e.g. if want to omit dom in node env, or use older ecma
+        version with limited support) (default depends on target)
+    skipLibCheck: true 
+      - don't check declaration (d.ts) file .types e.g. several copies exist node_modules or
+        to speed up (trust 3rd party types) if errors in d.ts files e.g. not existing type
+        used - no errors!
+
+    outDir: "lib"    
+    rootDir: "src"                           
+      - longest common path for non-declaration files (not to create src dir in dist)
+    declaration: true
+      - generate .d.ts for each project file (type untyped code) babel won't, ts-loader will
+    declarationMap: true                     
+      - source map .d.ts files to .ts files
+    allowJS: true
+      - infer types from .js files
+    types: ["node", "jest", "@types/testing-library__jest-dom"]
+      - includes only these in global scope (by default all visible (node_modules+) @types
+        included) imports will be typed, but globals (describe, expect in jest) won't be, and
+        no auto-import export recommendations
+    typeRoots: ["./typings"]                 
+      - like types, but specify dir
+    paths: { "mobx-react": ["../types/mobx-react"] }                     
+      - store local fixes of third party types (copy + your updates) or use decl merging
+  include: ["src/**/*", "public/**/*"],
+    - include patterns relative to tsconfig.json location ('src' or 'src/**/*' work /)
+      e.g. detect .d.ts files
+  files: ["./modules.d.ts", "./theme.d.ts"],
+    - like include but for single files and ignores exclude
+  exclude: ["dist"]
+    - skip these when resolving include
+  references: [{ "path": "../src" }]
+    - structure TS apps into smaller pieces (improve build time, enforce separation)
+  
+
+
+Common Rules
+------------
+
+  strict                           - all strict type checking
+  noImplicitThis                   - this can't be implicit any 
+  noImplicitAny
+  alwaysStrict                     - parse in strict mode, emit "use strict" for source files
+  strictNullChecks                 - error if null, undefined not specified in expected val
+  strictFunctionTypes              - stricter function parameter check !! not methods as many
+                                     unsafe are found in core inheritance hierarchies e.g DOM
+  strictPropertyInitialization     - must set declared class props in the constructor
+    
+  noImplicitReturns
+  noUnusedLocals                   - must be local variables
+  noUnusedParameters
+  noFallthroughCasesInSwitch       - switch must break or return
+  forceConsistentCasingInFileNames - e.g. when importing file ./SoMEFilE.ts in some envs
+  strictBindCallApply              - check if underlying function gets right type args
+
+
+
+Module Bundlers
+---------------
+    
+  start
+    $npx tsc ./src/index.ts --outFile dist/main.js 
+    $npm run build (use tsc with inline options ^^^ or tsconfig)
+  
+  - to include all files in "tsc" script either tsconfig.json {} or script "tsc ./src/* -w"  
+  - to bundle to single file and minify use Module bundler like webpack 
+    (amd/system modules can be used with module loader IN BROWSER)
+
+  babel-loader
+    - no type checking (tsc --noEmit... another process) but also possibly
+      !! allows debugging with type errors (ts-loader with development mode also!!)
+    - decorator follow ECMA spec (not ts) need additional configing
+    - more plugins @babel/preset-typescript + @babel/preset-react
+
+  ts-loader
+    webpack.config.js
+      resolve: { extensions: [".tsx", ".ts"] },
+      module: { rules: [{  test: /\.tsx?$/, use: "ts-loader", exclude: /node_modules/ },
+  
+  alternatives: esbuild, swc,...  
+
+
+
+Resources
+---------
+  
+  https://react-typescript-cheatsheet.netlify.app/docs/advanced/patterns_by_usecase/#wrappingmirroring
+  https://github.com/ruizb/glossary-typescript
+  https://basarat.gitbook.io/typescript/
+  https://www.udemy.com/course/typescript-for-professionals/#instructor-1
+
+
+
+

@@ -1,0 +1,420 @@
+CSS
+==========================
+
+--- CSSOM, render tree
+  
+  DOM + CSSOM = render tree (combined nodes - only displayed)
+  layout (reflow) calculates dimensions, positions
+  repaint - font, color...
+
+
+--- specificity hierarchy
+
+  https://specifishity.com/
+
+---
+
+--- declaration order
+  
+  https://codeguide.co/#declaration-order
+	
+  Positioning (z-index, top)
+  Box model
+  Typographic (color, text-decoration)
+  Visual (border, background)
+  Misc (opacity)
+	
+	
+--- css reset
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+			
+  // or body
+  * {
+    margin: 0;
+  }
+
+  html {
+    font-size: 100% /  no need ?
+  }
+			
+  body {
+    font-size: 1rem; /
+  }
+			
+  body {
+    min-height: 100vh;
+    line-height: 1.5; /
+    -webkit-font-smoothing: auto;
+    -moz-osx-font-smoothing: auto;
+  }
+			
+  img, picture, video, canvas, svg {
+    display: block;
+  }	
+			
+  // form elements don't inherit font settings
+  input, button, textarea, select {
+    font: inherit;
+  }
+			
+  // optional
+  html:focus-within {
+    scroll-behavior: smooth;
+  }
+			
+  ul[role='list'],
+  ol[role='list'] {
+    list-style: none;
+  }
+			
+  @media (prefers-reduced-motion: reduce) {
+    html:focus-within {
+     scroll-behavior: auto;
+    }
+			  
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+		
+
+
+--- font best practices
+
+  good practice
+    - use less fonts (at least not system built-in)
+      - use font-family: system-ui (default user platform glyphs)
+    - load fonts early
+      - use fast servers, CDN, HTTP/2 (even for self-hosted - your)
+      - inline @font-face and critical styles in <head> is faster than external stylesheets
+      !! though don't inline fonts themselves (delay html load possibly too much)
+      !! difficult to achieve, non-critical css we don't want to inline to not block loading
+      - preconnect to critical third-party sources (with crossorigin attr for font resources?)
+      - preload might be helpful if fonts are not discovered early (but might impact loading other stuff and bypass browsers defaults e.g. ignore unicode-range)
+      !! stylesheet might trigger font request so needs to be loaded as well
+      - @font-face font is only requested if used in styles
+    - load less
+      - use WOFF2 (nice optimizations e.g. compression) - popular even without fallback fonts.
+      - subset fonts
+      - use language specific font files
+      - use @font-face unicode-range css descriptor e.g. unicode-range: U+0025-00FF;
+    - use variable fonts
+      - more variations
+      - often heavier than normal fonts  
+    - @font-face size-adjust css descriptor might improve font swapping
+
+  bad
+    - no fonts? prevent text rendering or swap font; shift layout - browsers differ
+    - @font-face font-display css descriptor allows configuring that e.g
+	block - wait for font
+	swap - fallback and swap when font arrives
+	optional - use and keep the fallback if font's not ready fast
+
+  data fonts?
+
+
+--- responsive, fonts
+
+  nice breakpoints
+    tablet 688
+    pc 992
+    widescreen 1312
+
+  html - set root font size for rem calculations
+  body - set actual text's font size
+
+  font formats
+    woff2 - more optimized (compressed?) woff
+    woff  - highly supported and optimized web font
+			
+    TTF - MS, Apple font which is often used in OSs
+    OTF - more optimized TTF
+    EOT - old (IE times) MS web font. Deprecated.
+			
+    !!! use woff2 with a woff fallback
+								
+  rem, px, em
+    - rem - relative to document root
+    - em - relative to immediate parent
+    - fonts could use rem with base size set to %. Pixels would override browser size if zoomed in or defaults changed by the user.
+    - media queries could use rem/em as px would not be very accessible. User settings like zoom and browser font size would not affect it unlike rem/em values.
+			
+
+
+--- text align, float, vertical-align, line-height
+	
+  vertical-align
+    - aligns vertically inline, inline-block, table-cell boxes
+    !!! img may have a gap bellow because it is inline and tries to follow a text line e.g. to have space for letter g's bottom. 
+      You could set it to bottom for example OR better set display:block.
+			
+  line-height - how much space does the line take vertically (i.e. 16px would be touching lines if font-size is 16px) on block elements minimum, on inline (non-replaced) box height 
+	
+	
+
+--- box model + content box vs border box
+
+  Browsers rendering engine represents each element as a rectangle according to CSS Box Model when laying out a document.
+
+  Consists of:
+    - margin edge
+    - border edge
+    - padding edge
+    - content edge
+
+    box-sizing CSS property sets how elements height and width is calculated
+      - content-box - default only uses content edge to decide width and height
+      - border-box - uses border and padding edges as well
+
+  position
+    vs
+      Relative positioned element 
+        - normal flow
+	- positioned relative to its original place
+	- may be used to set as containing block for absolute positioned element
+	- does not affect other elements
+
+      Absolute positioned element
+	- position is relative to containing block
+	- removed from normal flow and no space is created for it in the document
+	- defaults top, bottom, etc to !! auto
+
+      Fixed positioned element
+	- absolute positioned element
+	- containing element is the initial containing element unless one of the ancestors has filter, perspective, or transform set and becomes so becomes it.
+	!! apply filter on html if it breaks fixed as filter on some other ancestor removes fixation from viewport and moves on to that element
+	
+  display
+    inline
+      - no height and width
+      - margin - horizontal only
+      -	padding - vertically overflows parent
+		
+    inline-block 
+      - has height and width and margin
+      - padding - stretches parent
+	
+    block
+      - starts on new line
+      - defaults full width
+
+
+
+--- stacking context
+
+  stacking order
+    default
+      1 background/borders of root el
+      2 non-positioned block in order of appearance in html
+      3 positioned in order of appearance
+
+    override
+      z-index on positioned/flex items
+      !!! flex order alters appearance order in this case as well
+
+    which stacking context to look into?
+
+  forms stacking context
+    - <html>
+    - absolute, relative (z-index not auto)
+    - fixed (sticky also except old desktop browsers), 
+    - flex children (z-index not auto)
+    - grid children (z-index not auto)
+    - opacity < 1 (ignores z-index value, just forms st cont)
+    - ... transform, filter...
+		
+  z-index:
+    - absolute, relative (z-index not auto)
+    - fixed, 
+    - flex item (z-index not auto)
+    - grid item (z-index not auto)
+    - opacity < 1
+     - ... transform, filter...
+		
+    e.g.
+      <style>
+  	div:first-of-type {
+	position: relative;
+	top: 30px;
+	background: red;
+	height: 50px;
+      }
+      div:nth-of-type(2) {
+        /* position: relative; */
+        background: green;
+        height: 50px;
+      }
+      span {
+        /* position: relative; */
+        /* z-index: 1; */
+      }   
+     </style>
+	
+     <div></div>
+     <div>
+     <span>hi</span>
+     </div>
+
+  ---
+  
+  z index on a positioned element
+    - stack level of the box
+    - whether the box establishes a local stacking context
+
+  local stacking context
+    - if z index is not auto it is established (stack level 0)
+    - z indexes are not compared to external stacking context but the local one
+
+  examples		
+    - compare siblings by giving LOCAL stacking context to both (other's children won't go above the winner)
+    e.g. <div {pos:rel, z: 1}>no children go above vvv
+      <div {pos:rel, z: 2}>always above
+    - if one sib has LOCAL context other doesn't but child of other's has - they compete
+    e.g. <div *><div {pos:rel, z:3}>i win cause we compete in the same context
+      <div {pos:rel, z: 2}>i lose
+					 
+    !!! but if * would have opacity set, it would form local stacking context and would make its children lose
+
+
+	
+--- collapsing margins
+
+  top/bottom margins of blocks are sometimes combined (to biggest of them)
+	
+  not collapse
+    - floated
+    - absolulte positioned
+	
+  collapse
+    - siblings (except if last cleared past float) 
+    - parent and children has no content separating them
+    e.g.
+      border
+      padding
+      inline part
+      block formatting context - for top margin /
+      clearance - for top margin /
+      height/min-height - for bottom margin /
+	
+      !!! margin ends outside of parent
+    - empty block, no:
+      border
+      padding
+      inline content
+      height/min-height
+		
+      !!! top/bottom OWN margins collapse
+	    
+    !!! negative margins are calculated by adding to positive when collapse
+    !!! both negative, most negative win
+	
+    preventing
+      - add padding
+      - overflow hidden to create block formatting context
+      - use Pseudo-elements 
+      - sibling (css not enough) just take collapsing into account
+	
+	
+	
+--- justify-self
+  
+  <style>
+    .container {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+    }  
+    .container > div {
+      background: red;
+      justify-self: center;
+    }
+   </style>
+	  
+   <div class="container">
+     <div>a</div>
+     <div>a</div>
+   </div>
+	  
+  align-self (solo align-items) - cross axis works for item (e.g. one item center while others stretch)
+  justify-self (solo justify-items) - doesn't work for flex (only handled as group on main axis) only grid works
+
+
+	
+--- autofit vs autofill
+		
+  any free space in a (first) row?
+    auto-fill
+      - fills with new imaginary items 
+      - max size px - insert max size if fits but not min size
+      - max 1fr     - insert min size if fits
+    auto-fit
+      - stretches existing items to fill free space (until max is reached)
+     - max size px  - streatch to max, break on max (min only used when single per line remains)
+     - max size 1fr - streatches as possible, breaks only on min
+  none?
+    - max dydis px - max size is used
+    - max dydis fr - min size is used
+
+
+
+--- pseudo-elements
+
+ attr()
+   - use elements attribute value in css
+   e.g. div::before { content: attr(data-name); }
+			
+
+
+--- css modules, css in js, bem
+	
+  css in js (styled components)		  
+    pros
+      - styles loaded after rendering (not on import as in CSS modules)
+      - nice conditional styles
+      - nice theming
+    cons
+      - non standard
+      - JS injects CSS (possibly delayed rendering)
+      - zero-runtime CSS-in-JS - convert to css file to avoid that
+      - caching... no css files to cache (also auto generated class names makes it even harder)
+      - preprocessing non standard
+      - ugly DOM with bunch of style tags
+      - more JS (libs)
+		
+  CSS modules
+    - arguably better for large performance-critical apps
+
+    pros
+      - simple css
+      - simple preprocessing
+      - generated css files can be cached by the browser (improve successive page loads)
+	
+    cons
+      - styles appear if imported (not when element rendered UNLESS lazy import is used)
+      - no dynamic (conditional) styles
+      - theming more difficult
+      - non-standard :global for targeting global scope
+      - needs TS module definitions in some global d.ts declare module "*.module.css";
+
+  BEM (Block Element Modifier)
+    - css class naming convention
+    - syntax - .block__element--modifier e.g. form__button--red
+    
+    pros - need nothing
+    cons - other tools automate manual BEM naming
+
+
+
+
+
+
+
+
+

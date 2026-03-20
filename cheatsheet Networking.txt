@@ -1,0 +1,469 @@
+NICE LINKS
+	https://www.section.io/engineering-education/tcp-node/
+	
+
+
+
+
+
+Protocol
+  - rules of communication
+
+Collision Domain
+  - several systems sending data across same media, same time colliding
+
+
+
+Physical Layer
+==============
+
+PDU Protocol Data Unit
+  - bit
+  
+Protocols
+  - 802.11 (also Data Link)
+  
+Function
+  - devices & means of transimiting bits over network
+
+Devices
+  - net cards, cables, Hub
+
+Notes
+  - Modulation
+    - bits are sent using it
+    - way to wary voltage of charge of cable
+
+
+Data Link
+=========
+
+PDU Protocol Data Unit
+  - Frame
+    Preamble 8 bits
+      - buffer, [net intf clock sync], SFD Start frame delimeter
+	Destination A 6 bytes
+	Source A 6 bytes
+	[VLAN header 4 bytes]
+	Ether-type 2 bytes
+	Payload
+	FCS Frame Check Sequence
+	
+  - 802.11 Frame
+    Frame Control 16 bits
+      - has subfields describing how frame should be processed i.e. 802.11 version
+    Duration field
+      - how long total Frame is
+    4 Address fields 6 bytes each
+      Source Address 
+      Intended Destination
+      Receiving Address
+        - MACa of Access Point that should receive the Frame (often Destination same)
+      Transmitter Address
+        - MACa of that what transmitted thi Frame now
+    Sequence Control field 16 bits
+      - actually before Transmitter Address
+      - seq num for Frames ordering tracking
+    Payload
+    FCS Frame Chck Sequence
+
+Protocols
+  - Ethernet, WiFi (802.11), PPP
+  
+Addressing
+  - MAC
+    - half OUI Organizationally Unique Identifier, half vendor assigned
+    - LSB Least Significant Bit is 0 in 1st octet - unicast
+    - LSB is 1 in 1st octet - multicast
+	- Destination FF:FF:FF:FF:FF:FF
+
+Function
+  - defines common way for devices to interpret physical signals
+    - physical addressing
+    - error notifications
+	- flow control
+  - data across single link/
+  - create local network
+
+Devices
+  - Switch
+    - keep MACas of connected devices
+  - Bridge
+  - Wireless Access Point
+    - device bridging wireless and wired portions of net
+
+Notes
+  - Switch
+    - keep MACas of connected devices
+  - PPP Point to Point Protocol
+    - between Routers with no hosts or other networking
+	- Data Link Layer
+
+
+Network
+=======
+
+PDU Protocol Data Unit
+  - Datagram
+    Header
+	  IP version 4 bits
+	  Header length 4 bits
+	  Service type 8 bits
+	    - QoS Quality of Service tec details
+		- allows routers to decice which Datagrams are more important
+	  Total length 16 bits
+	  Identification fields
+	    - same id datagrams belong to same transmission (1 dg might not be enough)
+	  Flags 4 bits
+	    - is Datagram allowed to be fragmented? Was it fragmented?
+	  Fragment offset 8 bits
+	    - receiver uses to put data back
+	  TTL 8 bits
+	  Protocol 8 bits
+	    - Transport Layer TCP, UDP..
+	  Header checksum 16 bits
+	  Source IPa 32 bits
+	  Destination IPa 32 bits
+	  [IP options] variable
+	    - special chars mostly for testing
+	  Padding
+	Payload
+
+  - IPv6 Datagram
+	Header
+      Version 4 bits
+      Traffic Class field 8 bits
+        - type of traffic in IP datagram (traffic priority possible)
+      Flow Label 20 bits
+        - used in conjunction with Traffic Class
+        - for routers to decide service quality for datagram
+      Payload Length 16 bits
+      Next Header
+        - chains of headers allowed for optional config (to shorten Header)
+        - what kinda optional header is imediately after this one
+      Hot Limit 8 bits
+        - TTL field basically
+      Source Address 128 bits
+      Destination Address 128 bits
+      [Next Header]
+        - if specified in Next Header field
+	Payload
+
+Protocols
+  - IP (IPv4, IPv6)
+  
+Addressing
+  - IP
+    - distributed to orgs (not determined by HW vendors)
+    - MAC don't scale, unique, not ordered, unclear location
+	- 255... usually Broadcast
+	- split by:
+	  - Address Class System (mostly replaced)
+      - CIDR Class inter-domain Routing System
+	    - use Subnet Masks to demarcate networks (not subnets)
+        - allows more arbitrary network sizes, simplifies routing
+	- Private IPa accroding RFC 1918 (used internally in a network)
+		- 10.0.0.0 - 10.255.255.255
+        - 172.16.0.0 - 172.31.255.255
+        - 192.168.0.0 - 192.168.255.255
+
+Function
+  - allow different networks to communicate
+    - logical addressing
+    - path determination
+
+Devices
+  - Router
+    - device that forwards traffic depending on Destination Address
+    - has internal tables (how to route)
+	- routers communicate through
+	  Interior Gateway Protocols IGP
+	    - share info within single autonomous system routers
+		- ASN Autonomous System Number
+		  - numbers assigned to individual autonomous systems by IANA
+	    Distance-Vector Protocols (know neighbour)
+	    Link State Routing Protocols (all info adverticed)
+	  Exterior Gateway Protocols (EGP obsolete)
+        - share info between different systems/orgs routers
+		- BGP Border Gateway Protocol current
+	    - used by Edge Routers
+	- Non Routable Address Space
+      - ranges of IPas that can't be routed to by EGPs
+	  - anyone can use for internal networks
+	  - primary ranges
+		- 10.0.0.0/8 - 10.0.0.0 – 10.255.255.255
+		- 172.16.0.0/12 - 172.16.0.0 – 172.31.255.255
+		- 192.168.0.0/16 - 192.168.0.0 – 192.168.255.255
+	  - often used with NAT not pollute global IP space
+
+Notes
+  - DHCP Dynamic Host Configuration Protocol
+    - assigns IPa automatically when u connect to network (modern)
+      - Dynamic IPa assigned like that (usually reserved for clients)
+      - Static IPa configured on a node manually (usually servers net devices)
+  - ARP Address Resolution Protocol
+    - used to discover HW address of node with certain IP
+       - use only on Data Link Layer comunication, beyond MACa is meaningless
+	- ARP Table
+	  - list of MAC and IP addresses associated 
+      - almost all net devices retain it locally
+    - IPv4
+    - IPv6 Neighbor Discovery Protocol(NDP) provides such functionality
+
+
+Transport
+=======
+
+PDU Protocol Data Unit
+  - TCP Segment
+    Header
+	  Source Port 16 bits
+	    - high number port
+        - chosen from ephemeral ports (special section)
+        - needed to keep outgoing connections separate
+	  Destination Port 16 bits
+	  Sequence Number 32 bits
+	  Acknowledgement Number 32 bits
+        - number of next expected segment
+        - i.e. seq# = 1, ack# = 2 means this is Segment 1 expect Segment 2
+	  Data Offset 4 bits
+	  TCP Control Flags
+	    - URG Urgent
+		  - !!not adopted feature
+	    - ACK acknowledged
+          - if val 1 examine Acknowledgement Number
+	    - PSH Push
+          - transmitting device wants receiving device to push currently buffered data to app as soon as possible
+	    - RST Reset
+          - one side of TCP connection can't recover from missing/malformed Segments
+	    - SYN Synchronize
+          - is first establishing TCP connection
+          & receiving end knows to examine seq#
+	    - FIN Finished
+          - if 1
+          -> transmiting computer has no more data to send
+          -> connection can be closed
+	  TCP Window 16 bits
+        - range of seq# that might be sent before ack# is required
+	  Checksum 16 bits
+	  Urgent Pointer 16 bits
+	    - used in conjunction with Control Flags to point out which Segments are more important than others
+        - !!not adopted feature
+	  Options 0-16 bits
+        - used for complicated flow protocols
+        - !!rarely used
+      Padding
+	Payload
+  - UDP Datagram
+
+Protocols
+  - Connection oriented protocol (TCP)
+    - established a connection
+    - ensure that all data has been properly transmitted
+	- protects from failures:
+      - crosstalk CRC fail, router drops your traffic, cable gets cut
+	- lower layer protocols (IP, etc) doesn't initiate resending of data on fail
+	!! Transport Layer protocol is responsible for resending data on failures 
+		<- because ACK is expected for every bit of data sent
+		<- knows best which segments are missing and what to resend
+  - Connectionless protocols (UDP)
+    - less overhead (ACKs etc)
+    - not necesarilly all data reaches destination
+  
+Addressing
+  - Port
+    - address of a socket (service/services) in a host
+    - direct traffic to specific service on a networked computer
+	- handles multiplexing/demultiplexing //
+	Reserved ports
+	  - that processes wouldn't listen on same
+	  - 0-1023 RFC 1700 
+	Ephemeral Port 
+	  - a short-lived port number
+	  - (in some use cases/) allocated automatically from a predefined range by the IP stack soft
+	  - 1024-65535 (different ranges but totally covering this)
+  
+Function
+  - determines which client/server program should get data
+    - e2e (between hosts) connection services
+	- multiplexing/demultiplexing traffic
+    - reliability
+
+Notes
+  - Multiplexing/muxing
+    - combine (wrap) several inputs (data streams) to single output (i.e. to pass through some channel)
+      processes -> multiplexer -> IP
+	!! TCP 1.1 is not multiplexed /
+	  - allows several connections open but not single connection allowing several HTTP Requests at once (v2 is though)
+  - Demultiplexing/demuxing
+    - reverse
+      IP -> demultiplexer -> processes
+  - Socket
+    - connection endpoint instance some service use for sending/receiving data
+	  - not a connection (identified by 2 sockets - local and remote endpoints)
+	- only 1 socket listening per ip/port combo (TCP) //
+	  - though many connections possible to an endpoint
+	- you can send traffic to port only if program opened a socket on it
+	- how identified?
+	  UDP by 2 tuple (source ip, port)
+	  TCP by 4 tuple (source and dest ip, port)
+	    - server may support many simultaneous TCP sockets (each identified by unique 4 tuple)
+	    -> TCP can have multiple sockets on same port
+	- socket states:
+	  LISTEN (server side only)
+        - TCP socket is ready and listening for incoming connections
+	  SYN_SENT (client side only)
+        - synchrnization request has been sent
+        - connection not yet established
+      SYN-RECEIVED (server side only)
+        - socket previously on LISTEN
+        -> received synchronization request
+        -> and sent a SYN/ACK back
+        - hasn't received final ACK from the client yet
+	  ESTABLISHED
+        - TCP connection is in working order
+	  FIN_WAIT
+        - FIN has been sent
+        -> corresponding ACK from other end not yet received
+	  CLOSE_WAIT
+	    - connection has been closed at TCP layer
+	  CLOSED
+        - connection fully terminated
+	  ...more exist
+	  - OS' can have different names for them but TCP communicate the same way
+  - Firewall
+    - blocks traffic meeting certaing criteria
+    - secures network
+    - Mostly used in Transport Layer
+    - different ways:
+      - block traffic on certain ports, allows on other
+      - can perform Application layer traffic inspection
+      - blocks IP addresses
+    - sometimes its independent network device
+      - usually router has that functionality
+    - better to think of them as a program that could run anywhere
+      - can run on individual host (OS) and not on device
+
+
+Application
+=======
+
+- split into Session, Representation, Application in OSI Model
+
+PDU Protocol Data Unit
+  - Message/Data
+	i.e. HTTP Message (v1.1, in v2 it is additionally split into smaller Frames) either Request or Response
+
+Protocols
+  - HTTP, SMTP, FTP, P2P
+
+Function
+  - allows apps communicate in way they understand
+    - interhost communciation/net processes on app level
+    - data representation, encryption/compression
+
+
+DNS
+=======
+
+- DNS is Application Layer service using UDP for Transport Layer
+
+DNS lookup hierarchy system
+  - protect malicious parties redirecting traffic
+  - trusted entities control it
+
+5 (primary) types of DNS servers:
+  - Caching name servers
+    - stores cached lookups
+  - Recursive name servers
+    - full DNS resolution requests
+  - Root name servers
+    - direct queries to appropriate TLD name server
+    - there are 13 authorities providing lookups as a service
+	  - not physical servers anymore
+    - now distributed by Anycast
+      - a technique used to route traffic to !! different destinations
+	    - as opposed to Unicast
+  - TLD Top Level Domain name servers
+    - last part of domain name i.e. .com
+    - for each TLD there is TDL name server
+      - not physically but a global distribution of Anycast accessible servers
+  - Authoratative name servers
+    - responsible for last 2 parts of any domain name i.e. weather.com
+
+Resource Record Types:
+  - allow different DNS resolutions
+    A Record
+      - points certain domain name to certain IPv4 IP address
+      - usually single A Record is configured for single domain name
+	    - single domain name can have multiple A Records
+	    -> allows DNS Round Robin (iterate on IPs)
+    AAAA - Quad A Record
+      - similar to A Record but return IPv6 IP address
+    CNAME Record
+      - redirect traffic from one domain name to another
+    MX (Mail Exchange) Record
+      - used to deliver email to correct server
+    SRC (Service) Record
+      - similar to MX but can return specifics of many differect services i.e calendar
+    TXT Record
+       - free form (often engineers pass net configs)
+    others..
+
+Domain Name
+  - 3 main parts:
+    www
+      - subdomain
+        - can be freely chosen and assigned by anyone controlling domain
+        - can have several
+    google
+      - domain
+        - demarcate where control moves from TLD name server to Authoratative name server
+        - typically in control of independent org outside of ICANN
+    com
+      - TLD Top Level Domain
+        - limited available 
+        - handled by ICANN non profit
+  - combined FQDN Fully Qualified Domain Name
+
+DNS Zones
+  - used for delegating control
+    - portion of the DNS namespace that is managed by a specific administrator 
+  - info stored in DNS zone file
+  - can have several subdomains, server can contain several zones
+
+
+DHCP Dynamic Host Configuration Protocol
+=======
+	- Application Layer protocol automating configuration process of hosts on network (Network Layer basically)
+	- every device on a network needs things configured:
+		- IP address (likely the only one not same on all nodes of network)
+		- subnet mask for local net
+		- primary gateway
+		- (DNS) name server
+
+
+NAT Network Address Translation
+=======
+  - technique, not defined standard, OSes, HW vendors implemented in different ways
+  - takes one IP translates to another IP
+  <- security safeguards, preserving limited amount of IPv4 space,..
+  - allows gateway (router or fw) to rewrite source IP of outgoing IP datagram
+    - retains original IP to rewrite it into response
+	
+  Transport Layer NAT
+    - more complex than Network Layer NAT
+
+
+Port Forwarding
+=======
+  - technique where specific destination ports can be configured to always be delivered to specific nodes
+  <- allows full IP Masquerading and still have services responding to incoming traffic
+
+
+Reverse Proxy
+=======
+  - front "server" distributing requests to many physical servers behind 
+  <-  load balancing, decryption..
+
+
